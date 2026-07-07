@@ -1,9 +1,13 @@
 import { BlockDiagram, type BlockNode } from "../components/BlockDiagram";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
+import { CapabilityGrid } from "./CapabilityGrid";
 import type { BusinessArchitectureNode, BusinessArchitectureView } from "./useBusinessArchitecture";
 
-/** How the EA tree is drawn: an indented outline, or a nested containment block diagram. */
-export type BusinessArchitectureMode = "outline" | "block";
+/**
+ * How the EA tree is drawn: an indented outline, a nested containment block diagram, or the
+ * colour-coded capability-model poster grid (domain banner → capability columns → function cells).
+ */
+export type BusinessArchitectureMode = "outline" | "block" | "grid";
 
 export interface BusinessArchitectureProps {
   view: BusinessArchitectureView;
@@ -119,6 +123,8 @@ export function BusinessArchitecture({ view, mode = "outline" }: BusinessArchite
           ariaLabel="Business-architecture block diagram"
           initialDepth={3}
         />
+      ) : mode === "grid" ? (
+        <CapabilityGrid domains={domains} />
       ) : (
         <ul aria-label="Business-architecture model" className="flex flex-col gap-1">
           {domains.map((domain) => (

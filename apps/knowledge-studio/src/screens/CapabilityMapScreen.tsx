@@ -160,6 +160,7 @@ function EaLens({ view, loading, error, empty }: EaLensProps) {
             [
               ["outline", "Outline"],
               ["block", "Block diagram"],
+              ["grid", "Capability grid"],
             ] as const
           ).map(([value, label]) => (
             <button

@@ -1,8 +1,11 @@
 # Feature 11 — Capability model: LLM-seed → user-refine → anchor
 
-> Tracking issue: **TBD**. This doc is the spec; the work is built in later PRs. **Depends on a
-> decision** — the reference-spine level boundary
-> ([ADR-0010](../../adr/0010-reference-spine-level-boundary.md), Proposed; §6). Extends
+> Tracking issues: **[#91](https://github.com/sicallan/domain-knowledge-management/issues/91) (data
+> track)** and **[#92](https://github.com/sicallan/domain-knowledge-management/issues/92) (UI track,
+> depends on #91)**. This doc is the spec; the work is built in later PRs. The blocking decision —
+> the reference-spine level boundary ([ADR-0010](../../adr/0010-reference-spine-level-boundary.md),
+> §6) — was **ratified 2026-07-08**; the UI behaviour was pinned down in the same design review
+> (§5, §9). Extends
 > [Feature 08 — Business-Architecture Lens](08-business-architecture-lens.md) and
 > [ADR-0009](../../adr/0009-business-architecture-classification.md).
 
@@ -25,8 +28,8 @@
   we find to it" idea.
 - **Specs/ADRs**: [ADR-0009](../../adr/0009-business-architecture-classification.md) (curated spine +
   materialised classification, projected); [ADR-0008](../../adr/0008-projection-first-vs-synthesis.md)
-  (projection-first); **proposes [ADR-0010](../../adr/0010-reference-spine-level-boundary.md)** (spine
-  level boundary — §6). LLM work sits behind the
+  (projection-first); **[ADR-0010](../../adr/0010-reference-spine-level-boundary.md)** (spine level
+  boundary — §6, **Accepted**). LLM work sits behind the
   **LLM gateway** (deferred provider, per CLAUDE.md); the golden/seed test auto-skips without a key.
 
 ## 2. Summary & scope
@@ -91,30 +94,50 @@ raw Capability Map still builds its tree from `parentCapability`, with `level` i
   reference + classified nodes; it will simply now include curated L3s.
 - `classify-architecture`: allow an extracted capability's placement target to be an L3 function;
   place newly-discovered sub-detail as L4 activities. Rejected/unclassified buckets unchanged.
+  **Anchor gate (decided)**: the pass anchors to **any spine node** — seeded-but-unaccepted included.
+  Acceptance is a curation axis, not a pipeline gate: the unclassified bucket doesn't balloon behind
+  a review backlog, and a seeded node that attracts evidence becomes a strong *accept me* signal
+  (surfaced in the UI, §5).
 
-## 5. UI
+## 5. UI — interaction model (decided, design review 2026-07-08)
 
-- **Seed** entry on the Capability grid ("Seed a model…" → prompt dialog → seeded spine appears,
-  tiles flagged *seeded/awaiting acceptance*).
-- **Refine**: tiles become editable (rename inline; add child; remove; re-parent via move; accept).
-  Seeded-but-unaccepted tiles read visually distinct (e.g. dashed ring) from accepted/evidenced ones.
+- **✎ Refine mode toggle**, next to the Outline / Block / Grid mode switch. The grid is **read-only
+  by default** (it keeps reading as a finished poster); entering Refine mode lights up per-tile
+  affordances — rename inline, add child, remove, move, accept. Clean consume-vs-edit separation,
+  easy to test, and gateable by permission later.
+- **Re-parenting — both mechanics, day one**, driving the same `refineCapability` re-parent mutation:
+  - **"Move to…"** on the tile's ⋯ menu → searchable, **level-aware** parent picker (the
+    keyboard-accessible, trivially-testable path);
+  - **drag-and-drop** of tiles between columns / onto parents, with level-valid drop targets (the
+    pointer path). DnD library choice needs a mini-ADR (dnd-kit is the likely candidate alongside
+    shadcn/Radix).
+- **Accept flow**: per-tile ✓ accept plus a toolbar **"Accept all (N)"**. **No cascade** — accepting
+  a parent does not accept its children; every node the user vouches for was actually looked at (or
+  knowingly bulk-accepted). Accept-all iterates the per-node mutation.
+- **Seeded-vs-accepted styling**: seeded-but-unaccepted tiles read visually distinct (e.g. dashed
+  ring) from accepted/evidenced ones. *Seeded + evidenced* (evidence anchored to a not-yet-accepted
+  node — see §4) is surfaced as a strong accept cue.
+- **Seed** entry: an **empty-state CTA** *and* a toolbar action ("Seed a model…" → prompt dialog →
+  seeded spine appears flagged *awaiting acceptance*). Re-seeding over an existing spine is an
+  **additive merge** (§9) — the dialog copy must say so.
 - The grid, outline, and block modes all render the refined spine unchanged (they already consume the
   same `BusinessArchitectureView`).
 
-## 6. Key decision — proposed ADR-0010 (spine level boundary)
+## 6. Key decision — ADR-0010 (spine level boundary) — **decided: (a), ratified 2026-07-08**
 
-**Decision needed before build.** Two options:
+The two options considered:
 
-- **(a) Raise the reference spine to L3 (recommended).** Curated/seeded functions are first-class
+- **(a) Raise the reference spine to L3 (adopted).** Curated/seeded functions are first-class
   `ReferenceCapability` nodes (level ≤ 3). Matches the user's intent ("anchor to L2 **and** L3"),
   matches the poster (L3 is part of the target model), and gives classification real L3 targets.
   Cost: widens ADR-0009's reference/evidence boundary (mitigated by the target-vs-evidence framing in
   §2) and adds a curated tier to keep tidy.
 - **(b) Keep L3 evidence-only.** Seed produces L1/L2; L3 emerges purely from classification.
   Cheaper, preserves ADR-0009 verbatim — but the user can't author/refine the L3 target, which is the
-  point of the request. **Not recommended.**
+  point of the request. **Rejected.**
 
-**Recommendation: (a)**, ratified as ADR-0010 superseding ADR-0009's level-boundary clause only.
+**Outcome: (a)**, ratified as [ADR-0010](../../adr/0010-reference-spine-level-boundary.md)
+(**Accepted**, 2026-07-08), superseding ADR-0009's level-boundary clause only.
 
 ## 7. TDD / tests (write first)
 
@@ -134,11 +157,22 @@ modifications: the projection, grid, and buckets are untouched; the schema evolv
 seed generator is one more thing that emits canonical JSONL. No existing test should need rewriting
 beyond the additive schema cases.
 
-## 9. Open questions
+## 9. Resolved questions (design review with maintainer, 2026-07-08)
 
-- **Phase/milestone placement** (maintainer): this straddles data-track (schema, seed, anchor) and
-  UI-track (refine editor). File as one feature with two tracks, or split?
-- Should **accepting** a seeded node change its `provenance` to *authored*, or keep *seeded* + an
-  `accepted` lifecycle flag (recommended: the latter — preserves that it began as a suggestion)?
-- Re-seeding over an existing refined model: merge or replace? (Propose: additive merge, never clobber
-  user edits.)
+- **Filing/slicing**: **two issues** —
+  [#91](https://github.com/sicallan/domain-knowledge-management/issues/91) (data track: schema, seed
+  generator, mutations, anchor) and
+  [#92](https://github.com/sicallan/domain-knowledge-management/issues/92) (UI track: Refine mode,
+  picker + DnD, accept flow, seed dialog; depends on #91's gateway contract). Matches the Phase 3
+  data/UI track split; the day-one drag-and-drop commitment makes the UI slice big enough to stand
+  alone.
+- **Provenance on accept**: keep `provenance: seeded` forever; acceptance flips a separate
+  **`accepted`** lifecycle flag (+ timestamp). The machine-suggestion origin is never erased —
+  "show me everything the LLM proposed" keeps working after acceptance.
+- **Re-seed**: **additive merge, never replace** — re-seeding proposes only nodes not already present
+  (name/parent match); user edits and accepted nodes are never touched; new proposals arrive as
+  *seeded, awaiting acceptance*. No destructive path exists.
+- **Anchor gate** (raised during review): anchor to **any spine node**, seeded-unaccepted included —
+  recorded in §4.
+- **Accept cascade** (raised during review): **none** — per-node accept + bulk "Accept all"; a
+  parent's acceptance never implies its children's — recorded in §5.

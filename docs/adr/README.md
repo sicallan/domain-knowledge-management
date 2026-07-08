@@ -18,4 +18,4 @@ Format: `NNNN-short-title.md`. Status one of: *Proposed*, *Accepted*, *Accepted 
 | [0007](./0007-component-library.md) | Component library / design system (shadcn/ui + Radix + Tailwind) | Accepted |
 | [0008](./0008-projection-first-vs-synthesis.md) | Projection-first: derive views, materialise new knowledge only at three triggers | Accepted |
 | [0009](./0009-business-architecture-classification.md) | Business-architecture lens: curated reference spine + materialised LLM classification, projected | Accepted |
-| [0010](./0010-reference-spine-level-boundary.md) | Reference-spine level boundary: raise the curated spine to L3 (authored target) | Proposed |
+| [0010](./0010-reference-spine-level-boundary.md) | Reference-spine level boundary: raise the curated spine to L3 (authored target) | Accepted |

@@ -19,6 +19,10 @@ export interface BusinessArchitectureNode {
   framework?: string | null;
   confidence?: number | null;
   rationale?: string | null;
+  /** Spine nodes only (Feature 11): `seeded` (LLM proposal) vs `authored`; never rewritten. */
+  provenance?: string | null;
+  /** Spine nodes only (Feature 11): user-confirmed. Seeded-unaccepted = a proposal, styled so. */
+  accepted?: boolean | null;
   descendantCount: number;
   counts?: CapabilityCounts | null;
   children?: BusinessArchitectureNode[];

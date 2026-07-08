@@ -34,6 +34,44 @@ function countBadges(counts?: CapabilityCounts | null): string[] {
   );
 }
 
+/** A seeded-but-unaccepted spine node is a *proposal* (Feature 11 §5), not yet part of the poster. */
+function isProposed(node: BusinessArchitectureNode): boolean {
+  return node.provenance === "seeded" && !node.accepted;
+}
+
+/**
+ * Evidence already anchored beneath a proposal — the strong "accept me" cue (feature doc §4/§5).
+ * Evidence means *classified* material: attached counts, a classified child, or — for an L3
+ * function, where anything deeper is by construction a classified L4 activity (ADR-0010) — any
+ * descendants at all. Curated/seeded children are proposals, not evidence.
+ */
+function isEvidenced(node: BusinessArchitectureNode): boolean {
+  if (countBadges(node.counts).length > 0) return true;
+  if (node.level >= 3 && node.descendantCount > 0) return true;
+  return (node.children ?? []).some((child) => child.origin === "classified");
+}
+
+/**
+ * The proposal marker: state in words, never colour/outline alone (a11y). A proposed node that has
+ * already attracted anchored evidence reads as a strong accept cue.
+ */
+function ProposalBadge({ node, strong }: { node: BusinessArchitectureNode; strong?: boolean }) {
+  if (!isProposed(node)) return null;
+  const evidenced = isEvidenced(node);
+  return (
+    <span
+      className={`w-fit rounded-full border border-dashed px-1.5 text-[0.6rem] font-medium ${
+        strong ? "border-white/70 text-white/90" : "border-current text-amber-700 dark:text-amber-400"
+      }`}
+    >
+      proposed{evidenced ? " · evidenced" : ""}
+    </span>
+  );
+}
+
+/** The dashed ring conveying "proposal" visually on a tile (paired with {@link ProposalBadge}). */
+const PROPOSED_RING = { outline: "2px dashed currentColor", outlineOffset: "1px" } as const;
+
 /** An L3 function as a tinted cell. Classified cells get a coloured left stripe + evidence/confidence. */
 function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: string }) {
   const classified = node.origin === "classified";
@@ -46,6 +84,7 @@ function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: stri
         backgroundColor: `color-mix(in srgb, ${hue} 12%, hsl(var(--background)))`,
         borderColor: `color-mix(in srgb, ${hue} 30%, transparent)`,
         ...(classified ? { borderLeftWidth: "3px", borderLeftColor: hue } : {}),
+        ...(isProposed(node) ? PROPOSED_RING : {}),
       }}
     >
       <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -54,6 +93,7 @@ function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: stri
           {levelLabel(node.level)}
         </span>
       </div>
+      <ProposalBadge node={node} />
       {badges.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {badges.map((badge) => (
@@ -83,11 +123,15 @@ function CapabilityColumn({ capability, hue }: { capability: BusinessArchitectur
   const functions = capability.children ?? [];
   return (
     <div className="flex h-full flex-col gap-1.5">
-      <div className="flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-white" style={{ backgroundColor: hue }}>
+      <div
+        className="flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-white"
+        style={{ backgroundColor: hue, ...(isProposed(capability) ? PROPOSED_RING : {}) }}
+      >
         <span className="text-sm font-semibold leading-tight">{capability.name}</span>
         <span className="text-[0.6rem] uppercase tracking-wide text-white/80">
           {levelLabel(capability.level)}
         </span>
+        <ProposalBadge node={capability} strong />
       </div>
       {functions.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
@@ -110,13 +154,14 @@ function PosterSection({ domain }: { domain: BusinessArchitectureNode }) {
   return (
     <div className="flex flex-col gap-2">
       <div
-        className="flex flex-wrap items-baseline gap-x-2 rounded-md px-4 py-3 text-white"
-        style={{ backgroundColor: DOMAIN_BANNER }}
+        className="flex flex-wrap items-center gap-x-2 rounded-md px-4 py-3 text-white"
+        style={{ backgroundColor: DOMAIN_BANNER, ...(isProposed(domain) ? PROPOSED_RING : {}) }}
       >
         <span className="font-semibold uppercase tracking-wide">{domain.name}</span>
         <span className="text-[0.65rem] uppercase tracking-wide text-white/70">
           {levelLabel(domain.level)}
         </span>
+        <ProposalBadge node={domain} strong />
       </div>
       {columns.length === 0 ? (
         <p className="text-sm text-muted-foreground">No capabilities beneath this domain yet.</p>

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dkm.dev/schemas/inventory/L1/reference-capability.schema.json",
   "title": "ReferenceCapability",
-  "description": "L1 — A curated reference business capability: the hand-authored, versioned spine of the business-architecture model (level 1 = enterprise domain, level 2 = capability), grounded in a reference framework (BIZBOK / APQC / TOGAF). Distinct from the extracted BusinessCapability: this is authored reference structure, not source-evidenced assertion. Raw capabilities are mapped into it via CapabilityClassification; the Business-Architecture Lens projects the tree over both (ADR-0009).",
+  "description": "L1 — A curated reference business capability: the authored/seeded, versioned spine of the business-architecture model (level 1 = enterprise domain, level 2 = capability, level 3 = function — ADR-0010), grounded in a reference framework (BIZBOK / APQC / TOGAF). Distinct from the extracted BusinessCapability: this is curated target structure, not source-evidenced assertion. Raw capabilities are mapped into it via CapabilityClassification; the Business-Architecture Lens projects the tree over both (ADR-0009/0010).",
   "type": "object",
   "allOf": [{ "$ref": "https://dkm.dev/schemas/common/base-entry.schema.json" }],
   "required": ["name", "level", "framework"],
@@ -12,17 +12,31 @@
     "level": {
       "type": "integer",
       "minimum": 1,
-      "maximum": 2,
-      "description": "Curated spine level: 1 = enterprise domain, 2 = capability. The spine is L1+L2 only; L3 functions and L4 activities are classified raw capabilities, not reference nodes."
+      "maximum": 3,
+      "description": "Curated spine level: 1 = enterprise domain, 2 = capability, 3 = function (ADR-0010). L4 activities are classified raw capabilities, never reference nodes."
     },
     "parent": {
       "type": "string",
-      "description": "Parent ReferenceCapability (name or id); an L2 capability references its L1 domain. Absent for L1 domains."
+      "description": "Parent ReferenceCapability (name or id); an L2 capability references its L1 domain, an L3 function its L2 capability. Absent for L1 domains."
     },
     "framework": {
       "type": "string",
       "enum": ["BIZBOK", "APQC", "TOGAF", "custom"],
       "description": "Reference framework this curated node derives from (its provenance)."
+    },
+    "provenance": {
+      "type": "string",
+      "enum": ["authored", "seeded"],
+      "description": "How the node entered the spine: hand-authored, or proposed by the LLM seed generator (Feature 11). Absent means authored (pre-Feature-11 spines). Never rewritten — acceptance is the separate `accepted` flag."
+    },
+    "accepted": {
+      "type": "boolean",
+      "description": "User confirmation of a seeded proposal (curation axis, not a pipeline gate — ADR-0010): anchoring works regardless; the UI styles seeded-unaccepted nodes distinctly."
+    },
+    "acceptedAt": {
+      "type": "string",
+      "format": "date-time",
+      "description": "When the user accepted this node (set with `accepted: true`)."
     },
     "description": { "type": "string" }
   }

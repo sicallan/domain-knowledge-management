@@ -1,6 +1,6 @@
 import { BlockDiagram, type BlockNode } from "../components/BlockDiagram";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
-import { CapabilityGrid } from "./CapabilityGrid";
+import { CapabilityGrid, type RefineActions } from "./CapabilityGrid";
 import type { BusinessArchitectureNode, BusinessArchitectureView } from "./useBusinessArchitecture";
 
 /**
@@ -12,6 +12,8 @@ export type BusinessArchitectureMode = "outline" | "block" | "grid";
 export interface BusinessArchitectureProps {
   view: BusinessArchitectureView;
   mode?: BusinessArchitectureMode;
+  /** ✎ Refine mode (Feature 11, #92): curation affordances, grid mode only. */
+  refine?: RefineActions;
 }
 
 /** 1 domain · 2 capability · 3 function · 4 activity — the disposition, always conveyed in words. */
@@ -113,7 +115,7 @@ function BusinessArchitectureTreeNode({ node }: { node: BusinessArchitectureNode
  * rationale and confidence. Below the tree, the **rejected** and **unclassified** buckets are
  * surfaced honestly (with counts) rather than silently dropped. Pure — renders the view it is given.
  */
-export function BusinessArchitecture({ view, mode = "outline" }: BusinessArchitectureProps) {
+export function BusinessArchitecture({ view, mode = "outline", refine }: BusinessArchitectureProps) {
   const { domains, rejected, unclassified } = view;
   return (
     <div className="flex flex-col gap-5">
@@ -124,7 +126,7 @@ export function BusinessArchitecture({ view, mode = "outline" }: BusinessArchite
           initialDepth={3}
         />
       ) : mode === "grid" ? (
-        <CapabilityGrid domains={domains} />
+        <CapabilityGrid domains={domains} refine={refine} />
       ) : (
         <ul aria-label="Business-architecture model" className="flex flex-col gap-1">
           {domains.map((domain) => (

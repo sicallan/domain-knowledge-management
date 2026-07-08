@@ -54,6 +54,12 @@ export interface UseBusinessArchitectureResult {
   error: string | null;
   /** True when the gateway resolved a valid model with no domains (empty state, not an error). */
   empty: boolean;
+  /**
+   * Force a network re-read. Needed after *bulk* curation (Feature 11 accept-all): rapid
+   * sequential mutations race the document cache's invalidation refetches — an in-flight
+   * refetch started before the last write can land as the "current" snapshot.
+   */
+  refresh: () => void;
 }
 
 /**
@@ -64,7 +70,9 @@ export function useBusinessArchitecture(pause = false): UseBusinessArchitectureR
   // Spine-curation mutations (Feature 11) return `InventoryEntry` payloads; declaring the
   // typename here makes urql's document cache refetch this projection after any such write.
   const context = useMemo(() => ({ additionalTypenames: ["InventoryEntry"] }), []);
-  const [{ data, fetching, error }] = useQuery<{ businessArchitecture: BusinessArchitectureView }>({
+  const [{ data, fetching, error }, reexecute] = useQuery<{
+    businessArchitecture: BusinessArchitectureView;
+  }>({
     query: BUSINESS_ARCHITECTURE_QUERY,
     pause,
     context,
@@ -76,5 +84,6 @@ export function useBusinessArchitecture(pause = false): UseBusinessArchitectureR
     loading: fetching,
     error: error?.message ?? null,
     empty: !fetching && !error && view !== null && view.domains.length === 0,
+    refresh: () => reexecute({ requestPolicy: "network-only" }),
   };
 }

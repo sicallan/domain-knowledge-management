@@ -1,4 +1,5 @@
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
+import { isProposed } from "./proposals";
 import type { BusinessArchitectureNode } from "./useBusinessArchitecture";
 
 /**
@@ -34,9 +35,41 @@ function countBadges(counts?: CapabilityCounts | null): string[] {
   );
 }
 
-/** A seeded-but-unaccepted spine node is a *proposal* (Feature 11 §5), not yet part of the poster. */
-function isProposed(node: BusinessArchitectureNode): boolean {
-  return node.provenance === "seeded" && !node.accepted;
+/**
+ * The Refine-mode affordances a tile offers (Feature 11, #92 — spec §5). Present only when the
+ * grid is in Refine mode; the grid itself stays pure — every action is a callback the screen
+ * wires to the gateway mutations.
+ */
+export interface RefineActions {
+  onAccept: (node: BusinessArchitectureNode) => void;
+}
+
+/** The per-tile ✓ accept, offered on proposals only (accepting never cascades — spec §5). */
+function AcceptButton({
+  node,
+  refine,
+  strong,
+}: {
+  node: BusinessArchitectureNode;
+  refine?: RefineActions;
+  strong?: boolean;
+}) {
+  if (!refine || !isProposed(node)) return null;
+  return (
+    <button
+      type="button"
+      aria-label={`Accept ${node.name}`}
+      title="Accept this proposal"
+      onClick={() => refine.onAccept(node)}
+      className={`w-fit rounded-md border px-1.5 text-xs font-semibold ${
+        strong
+          ? "border-white/70 text-white hover:bg-white/10"
+          : "border-border text-muted-foreground hover:bg-muted"
+      }`}
+    >
+      ✓ Accept
+    </button>
+  );
 }
 
 /**
@@ -73,7 +106,15 @@ function ProposalBadge({ node, strong }: { node: BusinessArchitectureNode; stron
 const PROPOSED_RING = { outline: "2px dashed currentColor", outlineOffset: "1px" } as const;
 
 /** An L3 function as a tinted cell. Classified cells get a coloured left stripe + evidence/confidence. */
-function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: string }) {
+function FunctionCell({
+  node,
+  hue,
+  refine,
+}: {
+  node: BusinessArchitectureNode;
+  hue: string;
+  refine?: RefineActions;
+}) {
   const classified = node.origin === "classified";
   const badges = countBadges(node.counts);
   const confidence = typeof node.confidence === "number" ? `${Math.round(node.confidence * 100)}%` : null;
@@ -94,6 +135,7 @@ function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: stri
         </span>
       </div>
       <ProposalBadge node={node} />
+      <AcceptButton node={node} refine={refine} />
       {badges.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {badges.map((badge) => (
@@ -119,7 +161,15 @@ function FunctionCell({ node, hue }: { node: BusinessArchitectureNode; hue: stri
 }
 
 /** An L2 capability as a colour-headed column with its L3 functions stacked beneath. */
-function CapabilityColumn({ capability, hue }: { capability: BusinessArchitectureNode; hue: string }) {
+function CapabilityColumn({
+  capability,
+  hue,
+  refine,
+}: {
+  capability: BusinessArchitectureNode;
+  hue: string;
+  refine?: RefineActions;
+}) {
   const functions = capability.children ?? [];
   return (
     <div className="flex h-full flex-col gap-1.5">
@@ -132,12 +182,13 @@ function CapabilityColumn({ capability, hue }: { capability: BusinessArchitectur
           {levelLabel(capability.level)}
         </span>
         <ProposalBadge node={capability} strong />
+        <AcceptButton node={capability} refine={refine} strong />
       </div>
       {functions.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
           {functions.map((fn) => (
             <li key={fn.id}>
-              <FunctionCell node={fn} hue={hue} />
+              <FunctionCell node={fn} hue={hue} refine={refine} />
             </li>
           ))}
         </ul>
@@ -149,7 +200,13 @@ function CapabilityColumn({ capability, hue }: { capability: BusinessArchitectur
 }
 
 /** One domain's poster: an L1 banner over a horizontally-scrolling row of capability columns. */
-function PosterSection({ domain }: { domain: BusinessArchitectureNode }) {
+function PosterSection({
+  domain,
+  refine,
+}: {
+  domain: BusinessArchitectureNode;
+  refine?: RefineActions;
+}) {
   const columns = domain.children ?? [];
   return (
     <div className="flex flex-col gap-2">
@@ -162,6 +219,7 @@ function PosterSection({ domain }: { domain: BusinessArchitectureNode }) {
           {levelLabel(domain.level)}
         </span>
         <ProposalBadge node={domain} strong />
+        <AcceptButton node={domain} refine={refine} strong />
       </div>
       {columns.length === 0 ? (
         <p className="text-sm text-muted-foreground">No capabilities beneath this domain yet.</p>
@@ -174,6 +232,7 @@ function PosterSection({ domain }: { domain: BusinessArchitectureNode }) {
                 <CapabilityColumn
                   capability={cap}
                   hue={COLUMN_HUES[i % COLUMN_HUES.length] ?? COLUMN_HUES[0]}
+                  refine={refine}
                 />
               </li>
             ))}
@@ -186,6 +245,8 @@ function PosterSection({ domain }: { domain: BusinessArchitectureNode }) {
 
 export interface CapabilityGridProps {
   domains: BusinessArchitectureNode[];
+  /** Present in ✎ Refine mode only: lights up the per-tile curation affordances. */
+  refine?: RefineActions;
 }
 
 /**
@@ -196,12 +257,12 @@ export interface CapabilityGridProps {
  * fold into a "+N" count so the poster stays three-level. Structure is an accessible nested list, so
  * the grid is screen-reader legible and level is always stated in words — not encoded in colour alone.
  */
-export function CapabilityGrid({ domains }: CapabilityGridProps) {
+export function CapabilityGrid({ domains, refine }: CapabilityGridProps) {
   return (
     <ul aria-label="Business-architecture capability grid" className="flex flex-col gap-6">
       {domains.map((domain) => (
         <li key={domain.id}>
-          <PosterSection domain={domain} />
+          <PosterSection domain={domain} refine={refine} />
         </li>
       ))}
     </ul>

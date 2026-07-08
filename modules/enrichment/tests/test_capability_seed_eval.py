@@ -29,9 +29,10 @@ async def test_real_seed_produces_a_coherent_schema_valid_starter() -> None:
     from dkm_enrichment.gateway.claude import ClaudeGateway
     from dkm_enrichment.models import LLMOptions
 
-    # A starter model is bigger than one default response window — give it room.
+    # A starter model is bigger than one default response window — give it room
+    # (field-measured: a real seed runs past 8k output tokens).
     result = await seed_capability_model(
-        ClaudeGateway(), _DESCRIPTION, options=LLMOptions(maxTokens=8192)
+        ClaudeGateway(), _DESCRIPTION, options=LLMOptions(maxTokens=20000)
     )
 
     by_level: dict[int, set[str]] = {1: set(), 2: set(), 3: set()}

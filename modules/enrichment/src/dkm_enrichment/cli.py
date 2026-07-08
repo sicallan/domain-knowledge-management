@@ -361,7 +361,10 @@ async def _run_seed_capability_model(args: argparse.Namespace) -> int:
         entries = await seed_capability_model(
             gateway,
             args.description,
-            options=LLMOptions(model=args.model),
+            # A full starter model outgrows the 4096-token default; a truncated tool call
+            # parses as an empty result and silently seeds nothing (the golden eval
+            # documents the same need for room).
+            options=LLMOptions(model=args.model, maxTokens=args.max_tokens),
             existing=existing or None,
         )
     except LLMGatewayError as exc:
@@ -388,6 +391,12 @@ async def _run_seed_capability_model(args: argparse.Namespace) -> int:
     )
     if not entries and existing:
         print("  (the existing spine already covers everything the model proposed)")
+    if not entries and not existing:
+        print(
+            "  ⚠ the model returned no usable domains — a truncated response parses as "
+            "empty; try a higher --max-tokens or a narrower description.",
+            file=sys.stderr,
+        )
     return 0
 
 
@@ -477,6 +486,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use a deterministic canned starter (no LLM / key) — for CI and plumbing checks.",
     )
     seed.add_argument("--model", default="claude-sonnet-4-6", help="LLM model for seeding.")
+    seed.add_argument(
+        "--max-tokens",
+        type=int,
+        default=20000,
+        help="Response window for the seed call. A full three-tier starter runs past 8k "
+        "output tokens (field-measured); a truncated reply is rejected by the gateway.",
+    )
     return parser
 
 

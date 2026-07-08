@@ -73,6 +73,7 @@ class ClaudeGateway:
             detail = str(getattr(exc, "message", None) or exc)
             raise LLMGatewayError(friendly_api_message(status, detail)) from exc
         latency = time.monotonic() - started
+        raise_if_truncated(message)
         result = _first_tool_input(message)
         usage = getattr(message, "usage", None)
         return LLMResponse(
@@ -88,6 +89,18 @@ class ClaudeGateway:
     async def embed(self, text: str) -> list[float]:  # pragma: no cover - deferred in Phase 1
         raise NotImplementedError(
             "Embeddings are deferred to the embedding entity-resolution tier (Phase 1 OOS)."
+        )
+
+
+def raise_if_truncated(message: Any) -> None:
+    """A reply cut off at ``maxTokens`` carries a truncated tool call that parses as ``{}`` —
+    a run would then "succeed" while emitting nothing (Feature 11 field lesson). Fail loudly
+    with the remedy instead."""
+
+    if getattr(message, "stop_reason", None) == "max_tokens":
+        raise LLMGatewayError(
+            "The reply was cut off at the maxTokens window, so the structured payload is "
+            "incomplete. Re-run with a larger window (e.g. --max-tokens) or a narrower ask."
         )
 
 

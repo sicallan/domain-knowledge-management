@@ -120,3 +120,31 @@ def test_seed_fake_flag_needs_no_key_and_yields_a_coherent_starter(tmp_path: Pat
         level, data = record["data"]["level"], record["data"]
         if level > 1:
             assert data["parent"] in by_level[level - 1]
+
+
+def test_seed_gives_the_model_room_for_a_full_starter(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A starter model outgrows the 4096-token default (field-measured: a real seed runs
+    past 8k output tokens); a truncated tool call parses as an empty result and silently
+    seeds nothing — so the CLI must raise the response window."""
+    seen: list[int] = []
+
+    def recording_router(_p: str, _s: dict[str, Any], opts: LLMOptions) -> dict[str, Any]:
+        seen.append(opts.maxTokens)
+        return _STARTER
+
+    out = tmp_path / "seeded-spine.jsonl"
+    monkeypatch.setattr(
+        cli, "build_gateway", lambda *, fake: FakeGateway(router=recording_router)
+    )
+    assert cli.main(["seed-capability-model", _DESCRIPTION, "--out", str(out)]) == 0
+    assert seen == [20000]
+
+    assert (
+        cli.main(
+            ["seed-capability-model", _DESCRIPTION, "--out", str(out), "--max-tokens", "2048"]
+        )
+        == 0
+    )
+    assert seen[-1] == 2048

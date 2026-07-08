@@ -22,7 +22,7 @@ export interface CapabilitySeeder {
 
 /**
  * The deterministic starter model — the same shape (and content) as the Python generator's
- * `FAKE_STARTER_MODEL`, flattened: 3 domains → 6 capabilities → 8 functions.
+ * `FAKE_STARTER_MODEL`, flattened: 3 domains → 5 capabilities → 5 functions.
  */
 const FAKE_STARTER: readonly SeedProposal[] = [
   { name: "Investment Management", level: 1, description: "Constructing and managing portfolios." },

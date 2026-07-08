@@ -1,3 +1,4 @@
+import { GraphQLError } from "graphql";
 import type { GraphPort, Trigger } from "@dkm/knowledge-graph";
 import type { QueryContext } from "@dkm/query";
 import type { Evidence, InventoryEntry } from "@dkm/schema";
@@ -136,7 +137,7 @@ export class CapabilityRefinementService implements CapabilityRefinement {
       case "RENAME": {
         const node = await this.requireRef(input.id);
         const name = str(input.name ?? undefined);
-        if (!name) throw new Error("RENAME requires a non-empty name");
+        if (!name) throw new GraphQLError("RENAME requires a non-empty name");
         return this.update(node, { name }, `rename to “${name}”`, context);
       }
       case "REPARENT": {
@@ -153,13 +154,13 @@ export class CapabilityRefinementService implements CapabilityRefinement {
       }
       case "ADD": {
         const name = str(input.name ?? undefined);
-        if (!name) throw new Error("ADD requires a non-empty name");
+        if (!name) throw new GraphQLError("ADD requires a non-empty name");
         const level = this.requireLevel(input.level);
         let parentName: string | undefined;
         if (level > 1) {
           parentName = str((await this.requireParent(input.parent, level - 1)).name);
         } else if (str(input.parent ?? undefined)) {
-          throw new Error("An L1 domain has no parent");
+          throw new GraphQLError("An L1 domain has no parent");
         }
         const node: InventoryEntry = {
           id: await this.uniqueId(`ref-user-${slug(name)}`),
@@ -183,11 +184,11 @@ export class CapabilityRefinementService implements CapabilityRefinement {
       case "REMOVE": {
         const node = await this.requireRef(input.id);
         const result = await this.graph.deleteNode(node.id); // soft retire (bi-temporal validTo)
-        if (!result.success) throw new Error(result.error?.message ?? `Could not remove ${node.id}`);
+        if (!result.success) throw new GraphQLError(result.error?.message ?? `Could not remove ${node.id}`);
         return (await this.graph.getNode(node.id)) ?? node;
       }
       default:
-        throw new Error(`Unknown refine action: ${String(input.action)}`);
+        throw new GraphQLError(`Unknown refine action: ${String(input.action)}`);
     }
   }
 
@@ -218,13 +219,13 @@ export class CapabilityRefinementService implements CapabilityRefinement {
 
   private async requireRef(id: string | null | undefined): Promise<InventoryEntry> {
     const wanted = str(id ?? undefined);
-    if (!wanted) throw new Error("This action requires the id of a spine node");
+    if (!wanted) throw new GraphQLError("This action requires the id of a spine node");
     const node = await this.graph.getNode(wanted);
     if (!node || node.lifecycle_status === "retired") {
-      throw new Error(`No living inventory entry ${wanted}`);
+      throw new GraphQLError(`No living inventory entry ${wanted}`);
     }
     if (node.type !== REFERENCE_CAPABILITY) {
-      throw new Error(`${wanted} is a ${node.type}, not a ReferenceCapability`);
+      throw new GraphQLError(`${wanted} is a ${node.type}, not a ReferenceCapability`);
     }
     return node;
   }
@@ -232,13 +233,13 @@ export class CapabilityRefinementService implements CapabilityRefinement {
   /** Resolve a parent by id or name among the living spine, at exactly the required level. */
   private async requireParent(idOrName: string | null | undefined, requiredLevel: number): Promise<InventoryEntry> {
     const wanted = str(idOrName ?? undefined);
-    if (!wanted) throw new Error("This action requires a parent (id or name)");
+    if (!wanted) throw new GraphQLError("This action requires a parent (id or name)");
     const spine = await this.livingSpine();
     const needle = norm(wanted);
     const parent = spine.find((node) => node.id.toLowerCase() === needle || norm(str(node.name) ?? "") === needle);
-    if (!parent) throw new Error(`No spine node matches parent “${wanted}”`);
+    if (!parent) throw new GraphQLError(`No spine node matches parent “${wanted}”`);
     if (num(parent.level) !== requiredLevel) {
-      throw new Error(
+      throw new GraphQLError(
         `“${str(parent.name) ?? parent.id}” is level ${String(num(parent.level))} — the parent must be exactly one level above (level ${requiredLevel})`,
       );
     }
@@ -247,7 +248,7 @@ export class CapabilityRefinementService implements CapabilityRefinement {
 
   private requireLevel(level: number | null | undefined): number {
     if (typeof level !== "number" || !Number.isInteger(level) || level < MIN_LEVEL || level > MAX_LEVEL) {
-      throw new Error(`level must be an integer between ${MIN_LEVEL} and ${MAX_LEVEL} (ADR-0010)`);
+      throw new GraphQLError(`level must be an integer between ${MIN_LEVEL} and ${MAX_LEVEL} (ADR-0010)`);
     }
     return level;
   }
@@ -273,7 +274,7 @@ export class CapabilityRefinementService implements CapabilityRefinement {
   private async write(node: InventoryEntry, context: QueryContext): Promise<void> {
     const result = await this.graph.upsertNode(node, { trigger: this.trigger(context) });
     if (!result.success) {
-      throw new Error(result.error?.message ?? `Could not write ${node.id}`);
+      throw new GraphQLError(result.error?.message ?? `Could not write ${node.id}`);
     }
   }
 

@@ -111,6 +111,10 @@ raw Capability Map still builds its tree from `parentCapability`, with `level` i
   - **drag-and-drop** of tiles between columns / onto parents, with level-valid drop targets (the
     pointer path). DnD library choice needs a mini-ADR (dnd-kit is the likely candidate alongside
     shadcn/Radix).
+  - *Implementation note (#92):* Move… ships as a **direct tile button**, not a ⋯ menu — it is the
+    only menu-worthy action so far and the studio carries no dropdown-menu dependency; fold it into
+    a ⋯ menu when a second action (e.g. re-level) needs one. DnD landed as
+    [ADR-0011](../../adr/0011-dnd-library.md) (dnd-kit, as anticipated).
 - **Accept flow**: per-tile ✓ accept plus a toolbar **"Accept all (N)"**. **No cascade** — accepting
   a parent does not accept its children; every node the user vouches for was actually looked at (or
   knowingly bulk-accepted). Accept-all iterates the per-node mutation.

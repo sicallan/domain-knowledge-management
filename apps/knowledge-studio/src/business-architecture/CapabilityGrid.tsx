@@ -66,6 +66,8 @@ export interface RefineActions {
  * The dnd-kit drag handle (⠿) a movable curated tile offers in Refine mode (ADR-0011).
  * dnd-kit's listeners/attributes make it keyboard-liftable (Space/Enter, arrows, drop).
  */
+type DraggableHook = ReturnType<typeof useDraggable>;
+
 function DragHandle({
   node,
   listeners,
@@ -73,8 +75,8 @@ function DragHandle({
   strong,
 }: {
   node: BusinessArchitectureNode;
-  listeners: Record<string, unknown> | undefined;
-  attributes: Record<string, unknown>;
+  listeners: DraggableHook["listeners"];
+  attributes: DraggableHook["attributes"];
   strong?: boolean;
 }) {
   return (

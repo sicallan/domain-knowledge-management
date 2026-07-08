@@ -14,6 +14,8 @@ export interface RefineActionsState {
   addChild: (parent: BusinessArchitectureNode, name: string) => void;
   /** Remove a spine node — a soft retire, never a hard delete. */
   remove: (node: BusinessArchitectureNode) => void;
+  /** Re-parent a node (picker and drag-and-drop both land here — spec §5). */
+  reparent: (node: BusinessArchitectureNode, parent: BusinessArchitectureNode) => void;
   /** True while any curation write is in flight. */
   accepting: boolean;
   /** The last curation failure, if any (the gateway raises real GraphQLErrors). */
@@ -83,12 +85,20 @@ export function useRefineActions(): RefineActionsState {
     [executeRefine],
   );
 
+  const reparent = useCallback(
+    (node: BusinessArchitectureNode, parent: BusinessArchitectureNode) => {
+      void executeRefine({ input: { action: "REPARENT", id: node.id, parent: parent.id } });
+    },
+    [executeRefine],
+  );
+
   return {
     accept,
     acceptAll,
     rename,
     addChild,
     remove,
+    reparent,
     accepting: acceptState.fetching || refineState.fetching,
     error: acceptState.error?.message ?? refineState.error?.message ?? null,
   };

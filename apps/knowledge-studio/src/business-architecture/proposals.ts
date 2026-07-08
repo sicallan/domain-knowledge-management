@@ -21,3 +21,20 @@ export function collectProposed(domains: BusinessArchitectureNode[]): BusinessAr
   for (const domain of domains) walk(domain);
   return found;
 }
+
+/**
+ * Every curated spine node at exactly `level` — the legal parents for a node at `level + 1`
+ * (the service enforces the same rule). The "Move to…" picker's level-aware candidate list.
+ */
+export function collectReferenceAtLevel(
+  domains: BusinessArchitectureNode[],
+  level: number,
+): BusinessArchitectureNode[] {
+  const found: BusinessArchitectureNode[] = [];
+  const walk = (node: BusinessArchitectureNode): void => {
+    if (node.origin === "reference" && node.level === level) found.push(node);
+    for (const child of node.children ?? []) walk(child);
+  };
+  for (const domain of domains) walk(domain);
+  return found;
+}

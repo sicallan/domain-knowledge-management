@@ -46,6 +46,8 @@ export interface RefineActions {
   onRename: (node: BusinessArchitectureNode, name: string) => void;
   onAddChild: (parent: BusinessArchitectureNode, name: string) => void;
   onRemove: (node: BusinessArchitectureNode) => void;
+  /** Open the level-aware "Move to…" parent picker for this node (screen-hosted dialog). */
+  onMove: (node: BusinessArchitectureNode) => void;
 }
 
 /** A small labelled tile action; `strong` restyles it for the coloured banner/header tiles. */
@@ -113,6 +115,11 @@ function EditButtons({
       <TileButton label={`Rename ${node.name}`} strong={strong} onClick={onRename}>
         ✎
       </TileButton>
+      {node.level > 1 && (
+        <TileButton label={`Move ${node.name}`} strong={strong} onClick={() => refine.onMove(node)}>
+          Move…
+        </TileButton>
+      )}
       <TileButton label={`Remove ${node.name}`} strong={strong} onClick={() => refine.onRemove(node)}>
         ✕
       </TileButton>

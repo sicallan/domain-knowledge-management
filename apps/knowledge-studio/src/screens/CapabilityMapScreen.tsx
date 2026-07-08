@@ -3,8 +3,10 @@ import {
   BusinessArchitecture,
   type BusinessArchitectureMode,
 } from "../business-architecture/BusinessArchitecture";
-import { collectProposed } from "../business-architecture/proposals";
+import { MoveToDialog } from "../business-architecture/MoveToDialog";
+import { collectProposed, collectReferenceAtLevel } from "../business-architecture/proposals";
 import { SeedModelDialog } from "../business-architecture/SeedModelDialog";
+import type { BusinessArchitectureNode } from "../business-architecture/useBusinessArchitecture";
 import { useBusinessArchitecture } from "../business-architecture/useBusinessArchitecture";
 import { useRefineActions } from "../business-architecture/useRefineActions";
 import { CapabilityMap } from "../capability-map/CapabilityMap";
@@ -164,8 +166,11 @@ function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
   const [mode, setMode] = useState<BusinessArchitectureMode>("outline");
   const [seedOpen, setSeedOpen] = useState(false);
   const [refining, setRefining] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<BusinessArchitectureNode | null>(null);
   const refineActions = useRefineActions();
   const proposals = view ? collectProposed(view.domains) : [];
+  const moveCandidates =
+    view && moveTarget ? collectReferenceAtLevel(view.domains, moveTarget.level - 1) : [];
 
   const seedButton = (
     <button
@@ -269,6 +274,7 @@ function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
                   onRename: refineActions.rename,
                   onAddChild: refineActions.addChild,
                   onRemove: refineActions.remove,
+                  onMove: setMoveTarget,
                 }
               : undefined
           }
@@ -276,6 +282,15 @@ function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
       )}
 
       <SeedModelDialog open={seedOpen} onOpenChange={setSeedOpen} />
+      <MoveToDialog
+        node={moveTarget}
+        candidates={moveCandidates}
+        onPick={(parent) => {
+          if (moveTarget) refineActions.reparent(moveTarget, parent);
+          setMoveTarget(null);
+        }}
+        onClose={() => setMoveTarget(null)}
+      />
     </>
   );
 }

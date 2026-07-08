@@ -3,8 +3,9 @@
 The raw Capability Map is faithful but unusable as navigation (222 near-synonym roots, controls and
 implementation detail promoted to top level). This pass normalises it: each raw
 ``BusinessCapability`` is classified against a **curated ``ReferenceCapability`` spine** (L1
-enterprise domain → L2
-capability) — either *placed* beneath a reference node at an assigned tree level (2 capability /
+enterprise domain → L2 capability → L3 function since ADR-0010/Feature 11; seeded-unaccepted
+nodes anchor evidence like any other — acceptance is a curation axis, not a pipeline gate) —
+either *placed* beneath a reference node at an assigned tree level (2 capability /
 3 function / 4 activity) or *rejected* with a reason — and one first-class
 ``CapabilityClassification`` is emitted per capability.
 
@@ -44,23 +45,32 @@ def _now_iso() -> str:
 
 
 def _spine_outline(spine: list[JsonlEntry]) -> str:
-    """Render the curated spine as an ``L1 domain → its L2 capabilities`` outline for the prompt."""
+    """Render the curated spine as an ``L1 → L2 → L3`` outline for the prompt.
+
+    Since ADR-0010 the curated tier reaches L3 functions (seeded/refined — Feature 11), so
+    the outline nests them beneath their L2 capability as anchor targets. Every spine node
+    rides the outline regardless of ``accepted`` — acceptance is a curation axis, not a
+    pipeline gate.
+    """
 
     by_name = {entity_name(r): r for r in spine}
     domains = [r for r in spine if _level(r) == 1]
     children: dict[str, list[str]] = defaultdict(list)
     for r in spine:
-        if _level(r) != 2:
+        if _level(r) not in (2, 3):
             continue
         parent = r.data.get("parent")
         if isinstance(parent, str) and parent in by_name:
             children[parent].append(entity_name(r))
     lines: list[str] = []
+
+    def walk(name: str, depth: int) -> None:
+        lines.append(f"{'    ' * depth}- {name}")
+        for child in sorted(children.get(name, [])):
+            walk(child, depth + 1)
+
     for domain in sorted(domains, key=entity_name):
-        name = entity_name(domain)
-        lines.append(f"- {name}")
-        for capability in sorted(children.get(name, [])):
-            lines.append(f"    - {capability}")
+        walk(entity_name(domain), 0)
     return "\n".join(lines)
 
 
@@ -77,15 +87,16 @@ def build_classification_prompt(spine: list[JsonlEntry], names: list[str]) -> st
     return (
         "You are a business architect (BIZBOK / APQC) normalising a messy extracted capability "
         "catalogue into a curated reference architecture.\n\n"
-        "Here is the curated reference spine — enterprise domains (L1) and their capabilities "
-        "(L2):\n\n"
+        "Here is the curated reference spine — enterprise domains (L1), their capabilities "
+        "(L2), and any curated functions (L3) beneath them:\n\n"
         f"{outline}\n\n"
         "Classify EACH of the raw extracted names below into that spine. For each name return one "
         "verdict:\n"
-        "- PLACED: it is a genuine capability. Give the reference capability it belongs under "
+        "- PLACED: it is a genuine capability. Give the reference node it belongs under "
         "(`assignedParent`) and its level: 2 if it essentially IS one of the curated L2 "
-        "capabilities, 3 if it is a business function beneath one, 4 if it is a business "
-        "activity.\n"
+        "capabilities, 3 if it is a business function beneath an L2, 4 if it is a business "
+        "activity. When it belongs within one of the curated L3 functions, give that function "
+        "as `assignedParent` and level 4.\n"
         "- REJECTED: it is NOT a standalone capability. Use `rejectionReason`: `generic-mention` "
         "(a brand/product/industry mention like 'Vanguard Investor Choice'), `control`, `policy`, "
         "`duplicate`, or `not-a-capability`.\n\n"

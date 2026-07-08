@@ -58,6 +58,7 @@ type BehaviourFlowView {
 }
 
 type BusinessArchitectureNode {
+  accepted: Boolean
   children: [BusinessArchitectureNode!]!
   confidence: Float
   counts: CapabilityCounts
@@ -67,6 +68,7 @@ type BusinessArchitectureNode {
   level: Int!
   name: String!
   origin: String!
+  provenance: String
   rationale: String
 }
 
@@ -235,6 +237,26 @@ Arbitrary JSON — an inventory entry's full record incl. type-specific fields.
 """
 scalar JSON
 
+"""
+Spine curation (Feature 11, ADR-0010): seed a starter capability model, refine it, accept proposals.
+"""
+type Mutation {
+  """
+  Accept a seeded proposal: flips the separate \`accepted\` flag (+ timestamp). Provenance stays \`seeded\` forever; no cascade to children.
+  """
+  acceptCapability(id: ID!): InventoryEntry!
+
+  """
+  Refine the spine — rename / add / remove / re-parent / re-level — as a versioned, evidenced change. Both the level-aware picker and drag-and-drop drive REPARENT.
+  """
+  refineCapability(input: RefineCapabilityInput!): InventoryEntry!
+
+  """
+  LLM-seed a starter capability model (L1 domains → L2 capabilities → L3 functions) as an additive merge: present nodes (name + parent match) are skipped, user edits are never touched.
+  """
+  seedCapabilityModel(prompt: String!): SeedCapabilityModelResult!
+}
+
 type PathResult {
   found: Boolean!
   paths: [QueryPath!]!
@@ -309,6 +331,36 @@ type QueryPath {
   nodeIds: [ID!]!
 }
 
+"""
+The refine-mode edits (feature doc §5): every edit is versioned + evidenced.
+"""
+enum RefineCapabilityAction {
+  ADD
+  RELEVEL
+  REMOVE
+  RENAME
+  REPARENT
+}
+
+input RefineCapabilityInput {
+  action: RefineCapabilityAction!
+
+  """ADD: an optional one-line description."""
+  description: String
+
+  """The spine node being refined (every action except ADD)."""
+  id: ID
+
+  """RELEVEL/ADD: the curated level (1–3, ADR-0010)."""
+  level: Int
+
+  """RENAME: the new name. ADD: the new node's name."""
+  name: String
+
+  """REPARENT/ADD: the parent spine node (id or name)."""
+  parent: String
+}
+
 """A typed, directed edge between two inventory entries."""
 type Relationship {
   confidence: Float
@@ -341,6 +393,14 @@ enum SearchMode {
 }
 
 union SearchResult = BackendUnavailable | SearchHits
+
+"""
+The additive-merge outcome of a seed run: what arrived (seeded, awaiting acceptance) and how many proposals the spine already had.
+"""
+type SeedCapabilityModelResult {
+  created: [InventoryEntry!]!
+  skipped: Int!
+}
 
 enum SortDirection {
   ASC

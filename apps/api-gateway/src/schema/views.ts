@@ -138,6 +138,10 @@ BusinessArchitectureNodeRef.implement({
     origin: t.exposeString("origin"),
     // Reference (spine) nodes only.
     framework: t.exposeString("framework", { nullable: true }),
+    // Reference (spine) nodes only (Feature 11, ADR-0010): the seeded-vs-accepted curation
+    // axis the Refine UI styles ("seeded" | "authored"; absent = authored).
+    provenance: t.exposeString("provenance", { nullable: true }),
+    accepted: t.exposeBoolean("accepted", { nullable: true }),
     // Classified nodes only: the classifier's certainty and justification.
     confidence: t.exposeFloat("confidence", { nullable: true }),
     rationale: t.exposeString("rationale", { nullable: true }),

@@ -93,3 +93,17 @@ def test_cli_reports_api_failure_cleanly_without_a_traceback(
     assert "credit balance" in captured.err.lower()  # the actionable cause
     assert str(canonical) in captured.err  # tells the user their parsed docs are intact
     assert "intact" in captured.err.lower()
+
+
+def test_a_truncated_structured_reply_raises_instead_of_parsing_as_empty() -> None:
+    """Feature 11 field lesson: a tool call cut off at maxTokens parses as `{}` and a seed
+    run 'succeeds' with 0 nodes. The gateway must surface truncation as a clean, actionable
+    error instead."""
+    from types import SimpleNamespace
+
+    from dkm_enrichment.gateway.claude import raise_if_truncated
+
+    with pytest.raises(LLMGatewayError, match="maxTokens"):
+        raise_if_truncated(SimpleNamespace(stop_reason="max_tokens"))
+    # A completed tool call passes through untouched.
+    raise_if_truncated(SimpleNamespace(stop_reason="tool_use"))

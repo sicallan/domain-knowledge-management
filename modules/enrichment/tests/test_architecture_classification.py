@@ -185,3 +185,47 @@ def test_prompt_lists_the_spine_taxonomy_and_the_raw_names() -> None:
     # …and the raw names to classify are listed.
     assert "Portfolio Construction" in prompt
     assert "Proxy Voting" in prompt
+
+
+# Feature 11 (#91, ADR-0010) — the anchor leg: the curated spine now reaches L3 functions,
+# and the pass must offer them as placement targets (evidence beneath a curated function
+# lands as an L4 activity). Acceptance is a curation axis, not a pipeline gate: a
+# seeded-but-unaccepted function anchors evidence exactly like an accepted one.
+_SPINE_WITH_L3 = [
+    *_SPINE,
+    JsonlEntry(
+        id="ref-order-management", type="ReferenceCapability", version="1.0.0", source=_SRC,
+        confidence=0.5, extractedAt="2026-01-01T00:00:00.000Z",
+        data={
+            "name": "Order Management", "level": 3, "parent": "Portfolio Management",
+            "framework": "custom", "provenance": "seeded",  # seeded AND unaccepted
+        },
+    ),
+]
+
+
+def test_prompt_outline_offers_curated_l3_functions_as_anchor_targets() -> None:
+    prompt = build_classification_prompt(_SPINE_WITH_L3, ["Block Order Allocation"])
+    # The curated L3 function rides the outline, nested beneath its L2 capability…
+    assert "Order Management" in prompt
+    outline_lines = [line for line in prompt.splitlines() if "Order Management" in line]
+    assert any(line.startswith("        - ") for line in outline_lines)  # third tier indent
+    # …and the instructions say evidence within a curated function is an L4 activity.
+    assert "function" in prompt
+
+
+async def test_places_evidence_beneath_a_seeded_unaccepted_l3_function() -> None:
+    def l4_router(_p: str, _s: dict[str, Any], _o: LLMOptions) -> dict[str, Any]:
+        return {"classifications": [
+            {"subject": "Block Order Allocation", "disposition": "placed",
+             "assignedParent": "Order Management", "assignedLevel": 4,
+             "rationale": "An activity within order management.", "confidence": 0.88},
+        ]}
+
+    caps = [_cap("c-block-orders", "Block Order Allocation")]
+    [entry] = await classify_architecture(
+        FakeGateway(router=l4_router), caps, _SPINE_WITH_L3, now=_NOW
+    )
+    # The placement targets the curated L3 function by name, at activity level.
+    assert entry.data["assignedParent"] == "Order Management"
+    assert entry.data["assignedLevel"] == 4

@@ -50,14 +50,16 @@ def build_classification_result_schema() -> dict[str, Any]:
                         "assignedParent": {
                             "type": "string",
                             "description": "When placed: the ReferenceCapability name it sits "
-                            "under (an L2 capability, or another placed capability for L4).",
+                            "under (an L2 capability, a curated L3 function — ADR-0010 — or "
+                            "another placed capability for L4).",
                         },
                         "assignedLevel": {
                             "type": "integer",
                             "minimum": 2,
                             "maximum": 4,
                             "description": "When placed: 2 = matches a curated capability, "
-                            "3 = business function, 4 = business activity.",
+                            "3 = business function beneath an L2, 4 = business activity "
+                            "(always 4 when the parent is a curated L3 function).",
                         },
                         "rejectionReason": {
                             "type": "string",

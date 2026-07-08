@@ -213,6 +213,9 @@ export class BusinessArchitectureProjector
         level: num(r.level) ?? 1,
         origin: "reference",
         framework: str(r.framework),
+        // Feature 11 (ADR-0010): the seeded-vs-accepted curation axis the refine UI styles.
+        provenance: str(r.provenance),
+        accepted: r.accepted === true ? true : undefined,
         descendantCount: children.reduce((n, c) => n + 1 + c.descendantCount, 0),
         children,
       };
@@ -301,13 +304,18 @@ export class BusinessArchitectureProjector
     return counts;
   }
 
-  /** Read every entry of a type through the Query Interface, following cursors. */
+  /**
+   * Read every *living* entry of a type through the Query Interface, following cursors.
+   * Retired entries are excluded: a refine-mode REMOVE (Feature 11) soft-retires a spine
+   * node, and the lens must project the living model — a retired node's placed subjects
+   * fall to `unclassified` (honest), never render under a ghost.
+   */
   private async listAll(type: string, context: QueryContext): Promise<InventoryEntry[]> {
     const all: InventoryEntry[] = [];
     let cursor: string | undefined;
     do {
       const page = await this.service.listEntries({ type, limit: 100, cursor }, context);
-      all.push(...page.items);
+      all.push(...page.items.filter((e) => e.lifecycle_status !== "retired"));
       cursor = page.cursor ?? undefined;
     } while (cursor);
     return all;

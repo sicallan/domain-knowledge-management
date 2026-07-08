@@ -24,6 +24,7 @@ from dkm_enrichment.architecture_classification import (
     BUSINESS_CAPABILITY_TYPE,
     classify_architecture,
 )
+from dkm_enrichment.capability_seed import fake_seed_router, seed_capability_model
 from dkm_enrichment.emission import JsonlWriter
 from dkm_enrichment.entity_resolution import dedupe_relationships, entity_name
 from dkm_enrichment.gateway import FakeGateway, LLMGateway, LLMGatewayError
@@ -338,6 +339,67 @@ async def _run_classify_architecture(args: argparse.Namespace) -> int:
     return 0
 
 
+async def _run_seed_capability_model(args: argparse.Namespace) -> int:
+    """Seed a starter ReferenceCapability spine for a described business (Feature 11, #91)."""
+    existing_path = Path(args.existing) if args.existing else None
+    if existing_path is not None and not existing_path.exists():
+        print(f"✗ existing spine not found: {existing_path}", file=sys.stderr)
+        return 1
+    existing = _read_spine(existing_path) if existing_path is not None else []
+
+    print(
+        f"▶ Seeding a starter capability model for “{args.description}”"
+        + (f" (additive merge over {len(existing)} existing node(s))" if existing else "")
+        + "…"
+    )
+    try:
+        # ``--fake`` uses a canned deterministic starter (an *empty* FakeGateway would seed
+        # nothing, which exercises no plumbing); the real gateway needs ANTHROPIC_API_KEY.
+        gateway = (
+            FakeGateway(router=fake_seed_router) if args.fake else build_gateway(fake=False)
+        )
+        entries = await seed_capability_model(
+            gateway,
+            args.description,
+            # A full starter model outgrows the 4096-token default; a truncated tool call
+            # parses as an empty result and silently seeds nothing (the golden eval
+            # documents the same need for room).
+            options=LLMOptions(model=args.model, maxTokens=args.max_tokens),
+            existing=existing or None,
+        )
+    except LLMGatewayError as exc:
+        print(f"✗ {exc}", file=sys.stderr)
+        print(
+            "  Nothing was written; resolve the issue above and re-run, or pass --fake to "
+            "exercise the plumbing without the LLM.",
+            file=sys.stderr,
+        )
+        return 1
+
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with JsonlWriter(out) as writer:
+        for entry in entries:
+            writer.write(entry)
+
+    by_level = {
+        level: sum(1 for e in entries if e.data.get("level") == level) for level in (1, 2, 3)
+    }
+    print(
+        f"✓ seeded {len(entries)} new node(s) ({by_level[1]} domains, {by_level[2]} "
+        f"capabilities, {by_level[3]} functions) → {out}"
+    )
+    if not entries and existing:
+        print("  (the existing spine already covers everything the model proposed)")
+    if not entries and not existing:
+        print(
+            "  ⚠ the model returned no usable domains — a truncated response parses as "
+            "empty; try a higher --max-tokens or a narrower description.",
+            file=sys.stderr,
+        )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="dkm_enrichment", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -402,6 +464,35 @@ def build_parser() -> argparse.ArgumentParser:
         default=40,
         help="Raw capabilities per LLM call (the spine rides every call; default 40).",
     )
+
+    seed = sub.add_parser(
+        "seed-capability-model",
+        help="LLM-seed a starter ReferenceCapability spine — L1 domains → L2 capabilities → "
+        "L3 functions — for a described business (Feature 11, ADR-0010).",
+    )
+    seed.add_argument(
+        "description",
+        help='The business to model, e.g. "mid-to-large asset manager, incl. stewardship & ESG".',
+    )
+    seed.add_argument("--out", required=True, help="Output path for the seeded spine JSONL.")
+    seed.add_argument(
+        "--existing",
+        help="An existing spine JSONL to merge over additively: proposals already present "
+        "(name + parent match) are skipped; the existing file is never touched.",
+    )
+    seed.add_argument(
+        "--fake",
+        action="store_true",
+        help="Use a deterministic canned starter (no LLM / key) — for CI and plumbing checks.",
+    )
+    seed.add_argument("--model", default="claude-sonnet-4-6", help="LLM model for seeding.")
+    seed.add_argument(
+        "--max-tokens",
+        type=int,
+        default=20000,
+        help="Response window for the seed call. A full three-tier starter runs past 8k "
+        "output tokens (field-measured); a truncated reply is rejected by the gateway.",
+    )
     return parser
 
 
@@ -413,4 +504,6 @@ def main(argv: list[str] | None = None) -> int:
         return asyncio.run(_run_normalise(args))
     if args.command == "classify-architecture":
         return asyncio.run(_run_classify_architecture(args))
+    if args.command == "seed-capability-model":
+        return asyncio.run(_run_seed_capability_model(args))
     return 1  # pragma: no cover — argparse enforces a known subcommand

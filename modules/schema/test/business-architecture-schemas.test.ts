@@ -6,8 +6,9 @@ import { loadModule, makeEntry } from "./helpers";
 // by the registry (the OCP point). These tests are written first and must pass once the
 // two schema files exist.
 //
-//   ReferenceCapability      — the curated, versioned spine (L1 domain / L2 capability),
-//                              hand-authored + framework-attributed; NOT extracted evidence.
+//   ReferenceCapability      — the curated, versioned spine (L1 domain / L2 capability /
+//                              L3 function — ADR-0010), authored or LLM-seeded +
+//                              framework-attributed; NOT extracted evidence.
 //   CapabilityClassification — one per raw BusinessCapability: places it under the spine
 //                              (assignedLevel 2–4) or rejects it (with a reason). The
 //                              materialised judgment the EA tree projects over.
@@ -64,9 +65,23 @@ describe("ReferenceCapability schema validation", () => {
     expect(result.errors.some((e) => e.keyword === "required")).toBe(true);
   });
 
-  it("rejects a spine node below L2 — the spine is L1+L2 only (level max 2)", () => {
+  it("accepts a curated L3 function with a parent capability (ADR-0010)", () => {
     const result = validator.validate(
-      makeEntry("ReferenceCapability", { name: "Portfolio Construction", level: 3, framework: "BIZBOK" }),
+      makeEntry("ReferenceCapability", {
+        name: "Portfolio Construction",
+        level: 3,
+        parent: "Portfolio Management",
+        framework: "BIZBOK",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it("rejects a spine node below L3 — L4 activities are classified evidence, never curated", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", { name: "AGM Engagement", level: 4, framework: "BIZBOK" }),
       "ReferenceCapability",
     );
     expect(result.valid).toBe(false);
@@ -92,6 +107,99 @@ describe("ReferenceCapability schema validation", () => {
     const result = validator.validate(entry, "ReferenceCapability");
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.keyword === "const")).toBe(true);
+  });
+});
+
+// Feature 11 (#91, ADR-0010) — seed → refine → anchor provenance. `provenance` distinguishes
+// LLM-seeded proposals from hand-authored nodes; `accepted` is the separate user-confirmation
+// lifecycle flag (provenance is never rewritten on accept). All additive: a spine written
+// before Feature 11 (no provenance/accepted) must stay valid.
+describe("ReferenceCapability seed/refine provenance (ADR-0010)", () => {
+  it("accepts a seeded, not-yet-accepted proposal node", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Trade Settlement",
+        level: 3,
+        parent: "Investment Operations",
+        framework: "custom",
+        provenance: "seeded",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it("accepts an explicitly hand-authored node", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Investment Management",
+        level: 1,
+        framework: "BIZBOK",
+        provenance: "authored",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.valid).toBe(true);
+  });
+
+  it("rejects an unknown provenance value", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Trade Settlement",
+        level: 2,
+        framework: "custom",
+        provenance: "extracted",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.keyword === "enum")).toBe(true);
+  });
+
+  it("accepts a seeded node the user has accepted (accepted flag + timestamp)", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Trade Settlement",
+        level: 3,
+        parent: "Investment Operations",
+        framework: "custom",
+        provenance: "seeded",
+        accepted: true,
+        acceptedAt: "2026-07-08T12:00:00Z",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(true);
+  });
+
+  it("rejects a non-boolean accepted flag", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Trade Settlement",
+        level: 2,
+        framework: "custom",
+        accepted: "yes",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.keyword === "type")).toBe(true);
+  });
+
+  it("keeps pre-Feature-11 spines valid — provenance and accepted are optional (OCP)", () => {
+    const result = validator.validate(
+      makeEntry("ReferenceCapability", {
+        name: "Strategic Management",
+        level: 2,
+        parent: "Strategy & Enterprise Governance",
+        framework: "BIZBOK",
+      }),
+      "ReferenceCapability",
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.valid).toBe(true);
   });
 });
 

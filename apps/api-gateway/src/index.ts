@@ -10,3 +10,12 @@ export { createGraphQLContext, devQueryContext } from "./context";
 export type { GraphQLContext } from "./context";
 export { seedInMemoryGraph, SEED_JSONL_PATHS } from "./seed";
 export type { SeedOptions, SeededBackend } from "./seed";
+export { CapabilityRefinementService } from "./refinement";
+export type {
+  CapabilityRefinement,
+  RefineCapabilityAction,
+  RefineCapabilityInput,
+  SeedCapabilityModelResult,
+} from "./refinement";
+export { FakeCapabilitySeeder } from "./seeder";
+export type { CapabilitySeeder, SeedProposal } from "./seeder";

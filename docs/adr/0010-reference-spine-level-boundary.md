@@ -1,8 +1,8 @@
 # ADR-0010 — Reference-spine level boundary: raise the curated spine to L3 (authored target), keep L4 evidence-only
 
-- **Status**: Proposed
-- **Date**: 2026-07-07
-- **Deciders**: Platform architecture (maintainer reviewing; agent recommendation)
+- **Status**: Accepted
+- **Date**: 2026-07-07 (proposed) · 2026-07-08 (ratified)
+- **Deciders**: Platform architecture (maintainer ratified after review, design-review session)
 - **Related**: [ADR-0009](./0009-business-architecture-classification.md) (this **supersedes its
   level-boundary clause only** — decision point #2, "curating down to L2"; everything else in 0009
   stands), [ADR-0008](./0008-projection-first-vs-synthesis.md) (projection-first; unaffected),
@@ -61,9 +61,9 @@ Adopt **option (a): raise the curated reference spine to L3.** Specifically:
    (LLM-proposed, awaiting acceptance), **`authored`** (hand-curated, cites a framework as today), and
    an **`accepted`** signal for a seeded node the user has confirmed. A seeded node is a *proposal*,
    not asserted truth, until accepted or independently evidenced — so refinement stays auditable and
-   the ledger stays honest about what began as a machine suggestion. (Recommendation, per Feature 11
-   §9: accepting keeps `provenance: seeded` and flips an `accepted` lifecycle flag rather than
-   rewriting provenance to `authored` — it preserves that the node started as a suggestion.)
+   the ledger stays honest about what began as a machine suggestion. (Decided at ratification,
+   2026-07-08: accepting keeps `provenance: seeded` and flips an `accepted` lifecycle flag rather
+   than rewriting provenance to `authored` — it preserves that the node started as a suggestion.)
 
 3. **Supersede ADR-0009 decision point #2 (the level-boundary clause) only.** Every other part of 0009
    stands unchanged: layer-alongside-never-rewrite, materialise-classifications-not-a-tree, the

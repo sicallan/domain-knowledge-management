@@ -3,6 +3,7 @@ import {
   BusinessArchitecture,
   type BusinessArchitectureMode,
 } from "../business-architecture/BusinessArchitecture";
+import { SeedModelDialog } from "../business-architecture/SeedModelDialog";
 import { useBusinessArchitecture } from "../business-architecture/useBusinessArchitecture";
 import { CapabilityMap } from "../capability-map/CapabilityMap";
 import { useCapabilityMap } from "../capability-map/useCapabilityMap";
@@ -152,29 +153,44 @@ interface EaLensProps {
 
 function EaLens({ view, loading, error, empty }: EaLensProps) {
   const [mode, setMode] = useState<BusinessArchitectureMode>("outline");
+  const [seedOpen, setSeedOpen] = useState(false);
+
+  const seedButton = (
+    <button
+      type="button"
+      onClick={() => setSeedOpen(true)}
+      className="rounded-md border border-dashed border-border px-2 py-1 text-muted-foreground"
+    >
+      Seed a model…
+    </button>
+  );
+
   return (
     <>
       {view && !empty && (
-        <div role="group" aria-label="Diagram style" className="flex w-fit gap-1 text-sm">
-          {(
-            [
-              ["outline", "Outline"],
-              ["block", "Block diagram"],
-              ["grid", "Capability grid"],
-            ] as const
-          ).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => setMode(value)}
-              className={`rounded-md border border-border px-2 py-1 ${
-                mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex w-fit items-center gap-3 text-sm">
+          <div role="group" aria-label="Diagram style" className="flex w-fit gap-1">
+            {(
+              [
+                ["outline", "Outline"],
+                ["block", "Block diagram"],
+                ["grid", "Capability grid"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setMode(value)}
+                className={`rounded-md border border-border px-2 py-1 ${
+                  mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {seedButton}
         </div>
       )}
 
@@ -189,12 +205,18 @@ function EaLens({ view, loading, error, empty }: EaLensProps) {
         </p>
       )}
       {empty && (
-        <p className="text-sm text-muted-foreground">
-          No capabilities classified yet — run <code>dkm classify-architecture</code> to normalise
-          the extracted capabilities into the reference spine, then this model fills in.
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-muted-foreground">
+            No capability model yet — seed a starter model from a business description, or run{" "}
+            <code>dkm classify-architecture</code> to normalise extracted capabilities into a
+            curated reference spine.
+          </p>
+          {seedButton}
+        </div>
       )}
       {view && !empty && <BusinessArchitecture view={view} mode={mode} />}
+
+      <SeedModelDialog open={seedOpen} onOpenChange={setSeedOpen} />
     </>
   );
 }

@@ -30,10 +30,15 @@ interface GraphQLRequestBody {
   operationName?: string;
 }
 
-export const handlers = [
-  http.post(GRAPHQL_URL_PATTERN, async ({ request }) => {
+/**
+ * Build a GraphQL-executing MSW handler over a caller-supplied backend. Tests that *mutate*
+ * (Feature 11 spine curation) use this with a fresh `seedInMemoryGraph()` per test, so one
+ * test's writes never bleed into the next; the default {@link handlers} share one backend.
+ */
+export function createBackendHandler(backendFor: () => Promise<SeededBackend> | SeededBackend) {
+  return http.post(GRAPHQL_URL_PATTERN, async ({ request }) => {
     const { query, variables, operationName } = (await request.json()) as GraphQLRequestBody;
-    const backend = await getBackend();
+    const backend = await backendFor();
     const result = await executeGraphQL({
       schema,
       source: query,
@@ -42,5 +47,7 @@ export const handlers = [
       contextValue: createGraphQLContext(backend),
     });
     return HttpResponse.json(result);
-  }),
-];
+  });
+}
+
+export const handlers = [createBackendHandler(getBackend)];

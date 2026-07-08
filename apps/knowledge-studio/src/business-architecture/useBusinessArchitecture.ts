@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "urql";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
 import { BUSINESS_ARCHITECTURE_QUERY } from "./queries";
@@ -60,9 +61,13 @@ export interface UseBusinessArchitectureResult {
  * the EA lens is actually selected, so the screen only pays for the projection the user asked for.
  */
 export function useBusinessArchitecture(pause = false): UseBusinessArchitectureResult {
+  // Spine-curation mutations (Feature 11) return `InventoryEntry` payloads; declaring the
+  // typename here makes urql's document cache refetch this projection after any such write.
+  const context = useMemo(() => ({ additionalTypenames: ["InventoryEntry"] }), []);
   const [{ data, fetching, error }] = useQuery<{ businessArchitecture: BusinessArchitectureView }>({
     query: BUSINESS_ARCHITECTURE_QUERY,
     pause,
+    context,
   });
 
   const view = data?.businessArchitecture ?? null;

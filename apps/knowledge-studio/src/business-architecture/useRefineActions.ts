@@ -1,6 +1,6 @@
 import { useCallback } from "react";
 import { useMutation } from "urql";
-import { ACCEPT_CAPABILITY_MUTATION } from "./mutations";
+import { ACCEPT_CAPABILITY_MUTATION, REFINE_CAPABILITY_MUTATION } from "./mutations";
 import type { BusinessArchitectureNode } from "./useBusinessArchitecture";
 
 export interface RefineActionsState {
@@ -8,20 +8,41 @@ export interface RefineActionsState {
   accept: (node: BusinessArchitectureNode) => void;
   /** Accept a worklist of proposals, one per-node mutation each (bulk = iterate, spec §5). */
   acceptAll: (nodes: BusinessArchitectureNode[]) => Promise<void>;
-  /** True while any accept is in flight. */
+  /** Rename a spine node (the gateway writes the new name through to child refs). */
+  rename: (node: BusinessArchitectureNode, name: string) => void;
+  /** Add a hand-authored child one level beneath `parent`. */
+  addChild: (parent: BusinessArchitectureNode, name: string) => void;
+  /** Remove a spine node — a soft retire, never a hard delete. */
+  remove: (node: BusinessArchitectureNode) => void;
+  /** True while any curation write is in flight. */
   accepting: boolean;
-  /** The last accept failure, if any (the gateway raises real GraphQLErrors). */
+  /** The last curation failure, if any (the gateway raises real GraphQLErrors). */
   error: string | null;
 }
 
+interface RefineInput {
+  input: {
+    action: "RENAME" | "ADD" | "REMOVE" | "REPARENT" | "RELEVEL";
+    id?: string;
+    name?: string;
+    parent?: string;
+    level?: number;
+  };
+}
+
 /**
- * The Refine-mode write side (Feature 11, #92): wraps the `acceptCapability` mutation. Every
- * payload is an `InventoryEntry`, which `useBusinessArchitecture` lists in its
- * `additionalTypenames` — so each accept refetches the projection and the tiles' proposal
- * flags flip without any manual cache surgery.
+ * The Refine-mode write side (Feature 11, #92): wraps the `acceptCapability` and
+ * `refineCapability` mutations. Every payload is an `InventoryEntry`, which
+ * `useBusinessArchitecture` lists in its `additionalTypenames` — so each edit refetches the
+ * projection and the grid reflects the mutation it just fired, no manual cache surgery.
  */
 export function useRefineActions(): RefineActionsState {
-  const [state, executeAccept] = useMutation<unknown, { id: string }>(ACCEPT_CAPABILITY_MUTATION);
+  const [acceptState, executeAccept] = useMutation<unknown, { id: string }>(
+    ACCEPT_CAPABILITY_MUTATION,
+  );
+  const [refineState, executeRefine] = useMutation<unknown, RefineInput>(
+    REFINE_CAPABILITY_MUTATION,
+  );
 
   const accept = useCallback(
     (node: BusinessArchitectureNode) => {
@@ -39,10 +60,36 @@ export function useRefineActions(): RefineActionsState {
     [executeAccept],
   );
 
+  const rename = useCallback(
+    (node: BusinessArchitectureNode, name: string) => {
+      void executeRefine({ input: { action: "RENAME", id: node.id, name } });
+    },
+    [executeRefine],
+  );
+
+  const addChild = useCallback(
+    (parent: BusinessArchitectureNode, name: string) => {
+      void executeRefine({
+        input: { action: "ADD", name, parent: parent.id, level: parent.level + 1 },
+      });
+    },
+    [executeRefine],
+  );
+
+  const remove = useCallback(
+    (node: BusinessArchitectureNode) => {
+      void executeRefine({ input: { action: "REMOVE", id: node.id } });
+    },
+    [executeRefine],
+  );
+
   return {
     accept,
     acceptAll,
-    accepting: state.fetching,
-    error: state.error?.message ?? null,
+    rename,
+    addChild,
+    remove,
+    accepting: acceptState.fetching || refineState.fetching,
+    error: acceptState.error?.message ?? refineState.error?.message ?? null,
   };
 }

@@ -187,6 +187,48 @@ describe("refineCapability", () => {
     expect(renamed.data.provenance).toBe("seeded");
   });
 
+  it("RENAME of a parent keeps its children attached (denormalised name refs written through)", async () => {
+    // "Investment Management" is an L1 in the demo spine with curated L2 children that
+    // reference it *by name* — the spine convention. Renaming the parent must rewrite those
+    // child refs, or the projection silently promotes every child to a root.
+    const spine = await backend.graph.findByType("ReferenceCapability");
+    const domain = spine.find((entry) => entry.name === "Investment Management")!;
+
+    await run<RefineResult>(REFINE, {
+      input: { action: "RENAME", id: domain.id, name: "Investments" },
+    });
+
+    const view = await viewByName();
+    const renamed = view.get("Investments") as { children?: { name: string }[] } | undefined;
+    expect(renamed).toBeDefined();
+    expect((renamed!.children ?? []).map((child) => child.name)).toContain("Trading & Execution");
+
+    // The child entry's denormalised ref now names the new parent.
+    const child = spine.find((entry) => entry.name === "Trading & Execution")!;
+    expect((await backend.graph.getNode(child.id))?.parent).toBe("Investments");
+  });
+
+  it("RENAME of a parent keeps classified placements anchored (assignedParent written through)", async () => {
+    // CapabilityClassification judgments also declare their parent by *name* (the demo stub
+    // places "Authorisation" under "Trading & Execution"), so the rename must write through
+    // to them too — otherwise every placed capability beneath falls into `unclassified`.
+    backend = await seedInMemoryGraph(); // full demo: spine + extractions + classifications
+    const spine = await backend.graph.findByType("ReferenceCapability");
+    const column = spine.find((entry) => entry.name === "Trading & Execution")!;
+
+    await run<RefineResult>(REFINE, {
+      input: { action: "RENAME", id: column.id, name: "Trade Execution" },
+    });
+
+    const view = await viewByName();
+    const renamed = view.get("Trade Execution") as { children?: { name: string }[] } | undefined;
+    expect(renamed).toBeDefined();
+    expect((renamed!.children ?? []).map((child) => child.name)).toContain("Authorisation");
+    expect((await backend.graph.getNode("cls-authorisation"))?.assignedParent).toBe(
+      "Trade Execution",
+    );
+  });
+
   it("REPARENT moves a node to a level-appropriate parent (both picker and DnD drive this)", async () => {
     const seeded = await seedStarter();
     const target = createdByName(seeded, "Rebalancing"); // L3 under Portfolio Management

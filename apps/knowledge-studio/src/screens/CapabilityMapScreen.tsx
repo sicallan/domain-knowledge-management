@@ -262,7 +262,16 @@ function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
         <BusinessArchitecture
           view={view}
           mode={mode}
-          refine={refining ? { onAccept: refineActions.accept } : undefined}
+          refine={
+            refining
+              ? {
+                  onAccept: refineActions.accept,
+                  onRename: refineActions.rename,
+                  onAddChild: refineActions.addChild,
+                  onRemove: refineActions.remove,
+                }
+              : undefined
+          }
         />
       )}
 

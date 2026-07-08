@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
 import { isProposed } from "./proposals";
 import type { BusinessArchitectureNode } from "./useBusinessArchitecture";
@@ -42,6 +43,38 @@ function countBadges(counts?: CapabilityCounts | null): string[] {
  */
 export interface RefineActions {
   onAccept: (node: BusinessArchitectureNode) => void;
+  onRename: (node: BusinessArchitectureNode, name: string) => void;
+  onAddChild: (parent: BusinessArchitectureNode, name: string) => void;
+  onRemove: (node: BusinessArchitectureNode) => void;
+}
+
+/** A small labelled tile action; `strong` restyles it for the coloured banner/header tiles. */
+function TileButton({
+  label,
+  onClick,
+  strong,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  strong?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className={`w-fit rounded-md border px-1.5 text-xs font-semibold ${
+        strong
+          ? "border-white/70 text-white hover:bg-white/10"
+          : "border-border text-muted-foreground hover:bg-muted"
+      }`}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** The per-tile ✓ accept, offered on proposals only (accepting never cascades — spec §5). */
@@ -56,18 +89,101 @@ function AcceptButton({
 }) {
   if (!refine || !isProposed(node)) return null;
   return (
+    <TileButton label={`Accept ${node.name}`} strong={strong} onClick={() => refine.onAccept(node)}>
+      ✓ Accept
+    </TileButton>
+  );
+}
+
+/** Rename ✎ + remove ✕, the edit affordances every tile offers in Refine mode (spec §5). */
+function EditButtons({
+  node,
+  refine,
+  strong,
+  onRename,
+}: {
+  node: BusinessArchitectureNode;
+  refine: RefineActions;
+  strong?: boolean;
+  onRename: () => void;
+}) {
+  return (
+    <>
+      <AcceptButton node={node} refine={refine} strong={strong} />
+      <TileButton label={`Rename ${node.name}`} strong={strong} onClick={onRename}>
+        ✎
+      </TileButton>
+      <TileButton label={`Remove ${node.name}`} strong={strong} onClick={() => refine.onRemove(node)}>
+        ✕
+      </TileButton>
+    </>
+  );
+}
+
+/** A one-shot name input: Enter commits (trimmed, non-empty), Escape or leaving cancels. */
+function NameInput({
+  label,
+  defaultValue = "",
+  onCommit,
+  onCancel,
+}: {
+  label: string;
+  defaultValue?: string;
+  onCommit: (value: string) => void;
+  onCancel: () => void;
+}) {
+  return (
+    <input
+      autoFocus
+      aria-label={label}
+      defaultValue={defaultValue}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          const value = event.currentTarget.value.trim();
+          if (value) onCommit(value);
+        } else if (event.key === "Escape") {
+          onCancel();
+        }
+      }}
+      onBlur={onCancel}
+      className="rounded-md border border-border bg-background px-1.5 py-0.5 text-xs text-foreground"
+    />
+  );
+}
+
+/** The "+ add child" affordance: a dashed button that swaps to a {@link NameInput} when armed. */
+function AddChildControl({
+  parent,
+  refine,
+  adding,
+  setAdding,
+}: {
+  parent: BusinessArchitectureNode;
+  refine: RefineActions;
+  adding: boolean;
+  setAdding: (adding: boolean) => void;
+}) {
+  const childLabel = levelLabel(parent.level + 1);
+  if (adding) {
+    return (
+      <NameInput
+        label={`New ${childLabel} under ${parent.name}`}
+        onCommit={(value) => {
+          refine.onAddChild(parent, value);
+          setAdding(false);
+        }}
+        onCancel={() => setAdding(false)}
+      />
+    );
+  }
+  return (
     <button
       type="button"
-      aria-label={`Accept ${node.name}`}
-      title="Accept this proposal"
-      onClick={() => refine.onAccept(node)}
-      className={`w-fit rounded-md border px-1.5 text-xs font-semibold ${
-        strong
-          ? "border-white/70 text-white hover:bg-white/10"
-          : "border-border text-muted-foreground hover:bg-muted"
-      }`}
+      aria-label={`Add ${childLabel} to ${parent.name}`}
+      onClick={() => setAdding(true)}
+      className="w-fit rounded-md border border-dashed border-border px-1.5 text-xs text-muted-foreground hover:bg-muted"
     >
-      ✓ Accept
+      + {childLabel}
     </button>
   );
 }
@@ -118,6 +234,9 @@ function FunctionCell({
   const classified = node.origin === "classified";
   const badges = countBadges(node.counts);
   const confidence = typeof node.confidence === "number" ? `${Math.round(node.confidence * 100)}%` : null;
+  const [renaming, setRenaming] = useState(false);
+  // Curation applies to the spine only — classified cells are evidence, not editable nodes.
+  const editable = refine && node.origin === "reference" ? refine : undefined;
   return (
     <div
       className="flex flex-col gap-1 rounded-md border p-2 text-xs"
@@ -129,13 +248,29 @@ function FunctionCell({
       }}
     >
       <div className="flex flex-wrap items-baseline gap-x-1.5">
-        <span className="font-medium">{node.name}</span>
+        {editable && renaming ? (
+          <NameInput
+            label={`New name for ${node.name}`}
+            defaultValue={node.name}
+            onCommit={(value) => {
+              editable.onRename(node, value);
+              setRenaming(false);
+            }}
+            onCancel={() => setRenaming(false)}
+          />
+        ) : (
+          <span className="font-medium">{node.name}</span>
+        )}
         <span className="text-[0.6rem] uppercase tracking-wide text-muted-foreground">
           {levelLabel(node.level)}
         </span>
       </div>
       <ProposalBadge node={node} />
-      <AcceptButton node={node} refine={refine} />
+      {editable && (
+        <div className="flex flex-wrap gap-1">
+          <EditButtons node={node} refine={editable} onRename={() => setRenaming(true)} />
+        </div>
+      )}
       {badges.length > 0 && (
         <div className="flex flex-wrap gap-1">
           {badges.map((badge) => (
@@ -171,18 +306,41 @@ function CapabilityColumn({
   refine?: RefineActions;
 }) {
   const functions = capability.children ?? [];
+  const [editing, setEditing] = useState<"idle" | "rename" | "add">("idle");
+  const editable = refine && capability.origin === "reference" ? refine : undefined;
   return (
     <div className="flex h-full flex-col gap-1.5">
       <div
         className="flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-white"
         style={{ backgroundColor: hue, ...(isProposed(capability) ? PROPOSED_RING : {}) }}
       >
-        <span className="text-sm font-semibold leading-tight">{capability.name}</span>
+        {editable && editing === "rename" ? (
+          <NameInput
+            label={`New name for ${capability.name}`}
+            defaultValue={capability.name}
+            onCommit={(value) => {
+              editable.onRename(capability, value);
+              setEditing("idle");
+            }}
+            onCancel={() => setEditing("idle")}
+          />
+        ) : (
+          <span className="text-sm font-semibold leading-tight">{capability.name}</span>
+        )}
         <span className="text-[0.6rem] uppercase tracking-wide text-white/80">
           {levelLabel(capability.level)}
         </span>
         <ProposalBadge node={capability} strong />
-        <AcceptButton node={capability} refine={refine} strong />
+        {editable && (
+          <div className="flex flex-wrap gap-1">
+            <EditButtons
+              node={capability}
+              refine={editable}
+              strong
+              onRename={() => setEditing("rename")}
+            />
+          </div>
+        )}
       </div>
       {functions.length > 0 ? (
         <ul className="flex flex-col gap-1.5">
@@ -194,6 +352,14 @@ function CapabilityColumn({
         </ul>
       ) : (
         <p className="text-[0.65rem] text-muted-foreground">No functions classified yet.</p>
+      )}
+      {editable && (
+        <AddChildControl
+          parent={capability}
+          refine={editable}
+          adding={editing === "add"}
+          setAdding={(adding) => setEditing(adding ? "add" : "idle")}
+        />
       )}
     </div>
   );
@@ -208,18 +374,42 @@ function PosterSection({
   refine?: RefineActions;
 }) {
   const columns = domain.children ?? [];
+  const [editing, setEditing] = useState<"idle" | "rename" | "add">("idle");
+  const editable = refine && domain.origin === "reference" ? refine : undefined;
   return (
     <div className="flex flex-col gap-2">
       <div
-        className="flex flex-wrap items-center gap-x-2 rounded-md px-4 py-3 text-white"
+        className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-4 py-3 text-white"
         style={{ backgroundColor: DOMAIN_BANNER, ...(isProposed(domain) ? PROPOSED_RING : {}) }}
       >
-        <span className="font-semibold uppercase tracking-wide">{domain.name}</span>
+        {editable && editing === "rename" ? (
+          <NameInput
+            label={`New name for ${domain.name}`}
+            defaultValue={domain.name}
+            onCommit={(value) => {
+              editable.onRename(domain, value);
+              setEditing("idle");
+            }}
+            onCancel={() => setEditing("idle")}
+          />
+        ) : (
+          <span className="font-semibold uppercase tracking-wide">{domain.name}</span>
+        )}
         <span className="text-[0.65rem] uppercase tracking-wide text-white/70">
           {levelLabel(domain.level)}
         </span>
         <ProposalBadge node={domain} strong />
-        <AcceptButton node={domain} refine={refine} strong />
+        {editable && (
+          <div className="flex flex-wrap items-center gap-1">
+            <EditButtons node={domain} refine={editable} strong onRename={() => setEditing("rename")} />
+            <AddChildControl
+              parent={domain}
+              refine={editable}
+              adding={editing === "add"}
+              setAdding={(adding) => setEditing(adding ? "add" : "idle")}
+            />
+          </div>
+        )}
       </div>
       {columns.length === 0 ? (
         <p className="text-sm text-muted-foreground">No capabilities beneath this domain yet.</p>

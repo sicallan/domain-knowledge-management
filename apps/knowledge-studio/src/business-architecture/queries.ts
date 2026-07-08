@@ -43,6 +43,8 @@ export const BUSINESS_ARCHITECTURE_QUERY = gql`
     framework
     confidence
     rationale
+    provenance
+    accepted
     descendantCount
     counts {
       rules

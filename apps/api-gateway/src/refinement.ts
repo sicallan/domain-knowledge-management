@@ -24,6 +24,7 @@ import type { CapabilitySeeder } from "./seeder";
  */
 
 const REFERENCE_CAPABILITY = "ReferenceCapability";
+const CAPABILITY_CLASSIFICATION = "CapabilityClassification";
 /** The curated spine range (ADR-0010): 1 domain · 2 capability · 3 function. */
 const MIN_LEVEL = 1;
 const MAX_LEVEL = 3;
@@ -138,7 +139,34 @@ export class CapabilityRefinementService implements CapabilityRefinement {
         const node = await this.requireRef(input.id);
         const name = str(input.name ?? undefined);
         if (!name) throw new GraphQLError("RENAME requires a non-empty name");
-        return this.update(node, { name }, `rename to “${name}”`, context);
+        const oldName = str(node.name);
+        const renamed = await this.update(node, { name }, `rename to “${name}”`, context);
+        // Both spine children (`parent`) and classified placements (`assignedParent`) reference
+        // their parent by denormalised *name*, so the rename must be written through to both —
+        // otherwise the projection silently promotes curated children to roots and drops placed
+        // capabilities into `unclassified`. Each rewrite is its own versioned, audited change.
+        if (oldName && norm(oldName) !== norm(name)) {
+          const children = (await this.livingSpine()).filter(
+            (child) => child.id !== node.id && norm(str(child.parent) ?? "") === norm(oldName),
+          );
+          for (const child of children) {
+            await this.update(child, { parent: name }, `follow parent rename to “${name}”`, context);
+          }
+          const placements = (await this.graph.findByType(CAPABILITY_CLASSIFICATION)).filter(
+            (cls) =>
+              cls.lifecycle_status !== "retired" &&
+              norm(str(cls.assignedParent) ?? "") === norm(oldName),
+          );
+          for (const placement of placements) {
+            await this.update(
+              placement,
+              { assignedParent: name },
+              `follow parent rename to “${name}”`,
+              context,
+            );
+          }
+        }
+        return renamed;
       }
       case "REPARENT": {
         const node = await this.requireRef(input.id);

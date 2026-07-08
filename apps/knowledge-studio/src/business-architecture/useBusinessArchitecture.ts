@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useQuery } from "urql";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
 import { BUSINESS_ARCHITECTURE_QUERY } from "./queries";
@@ -19,6 +20,10 @@ export interface BusinessArchitectureNode {
   framework?: string | null;
   confidence?: number | null;
   rationale?: string | null;
+  /** Spine nodes only (Feature 11): `seeded` (LLM proposal) vs `authored`; never rewritten. */
+  provenance?: string | null;
+  /** Spine nodes only (Feature 11): user-confirmed. Seeded-unaccepted = a proposal, styled so. */
+  accepted?: boolean | null;
   descendantCount: number;
   counts?: CapabilityCounts | null;
   children?: BusinessArchitectureNode[];
@@ -49,6 +54,12 @@ export interface UseBusinessArchitectureResult {
   error: string | null;
   /** True when the gateway resolved a valid model with no domains (empty state, not an error). */
   empty: boolean;
+  /**
+   * Force a network re-read. Needed after *bulk* curation (Feature 11 accept-all): rapid
+   * sequential mutations race the document cache's invalidation refetches — an in-flight
+   * refetch started before the last write can land as the "current" snapshot.
+   */
+  refresh: () => void;
 }
 
 /**
@@ -56,9 +67,15 @@ export interface UseBusinessArchitectureResult {
  * the EA lens is actually selected, so the screen only pays for the projection the user asked for.
  */
 export function useBusinessArchitecture(pause = false): UseBusinessArchitectureResult {
-  const [{ data, fetching, error }] = useQuery<{ businessArchitecture: BusinessArchitectureView }>({
+  // Spine-curation mutations (Feature 11) return `InventoryEntry` payloads; declaring the
+  // typename here makes urql's document cache refetch this projection after any such write.
+  const context = useMemo(() => ({ additionalTypenames: ["InventoryEntry"] }), []);
+  const [{ data, fetching, error }, reexecute] = useQuery<{
+    businessArchitecture: BusinessArchitectureView;
+  }>({
     query: BUSINESS_ARCHITECTURE_QUERY,
     pause,
+    context,
   });
 
   const view = data?.businessArchitecture ?? null;
@@ -67,5 +84,6 @@ export function useBusinessArchitecture(pause = false): UseBusinessArchitectureR
     loading: fetching,
     error: error?.message ?? null,
     empty: !fetching && !error && view !== null && view.domains.length === 0,
+    refresh: () => reexecute({ requestPolicy: "network-only" }),
   };
 }

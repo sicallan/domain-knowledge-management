@@ -120,3 +120,149 @@ describe("CapabilityGrid", () => {
     expect(await axe(container, AXE_OPTIONS)).toHaveNoViolations();
   });
 });
+
+/**
+ * Seeded-vs-accepted tile states (Feature 11, #92 — spec §5): a seeded-but-unaccepted node is a
+ * *proposal* and must read visually distinct (dashed ring) **and in words** (a11y); acceptance
+ * clears the flag; a seeded node that has already attracted anchored evidence is surfaced as a
+ * strong accept cue.
+ */
+const seededDomains: BusinessArchitectureNode[] = [
+  {
+    id: "d1",
+    name: "Client & Distribution",
+    level: 1,
+    origin: "reference",
+    framework: "custom",
+    provenance: "seeded",
+    accepted: false,
+    descendantCount: 3,
+    children: [
+      {
+        id: "c1",
+        name: "Client Reporting",
+        level: 2,
+        origin: "reference",
+        framework: "custom",
+        provenance: "seeded",
+        accepted: false,
+        descendantCount: 2,
+        children: [
+          {
+            id: "f1",
+            name: "Performance Reporting",
+            level: 3,
+            origin: "reference",
+            framework: "custom",
+            provenance: "seeded",
+            accepted: false,
+            descendantCount: 0,
+          },
+          {
+            id: "f2",
+            name: "Fee Billing",
+            level: 3,
+            origin: "reference",
+            framework: "custom",
+            provenance: "seeded",
+            accepted: true,
+            descendantCount: 0,
+          },
+        ],
+      },
+      {
+        id: "c2",
+        name: "Onboarding",
+        level: 2,
+        origin: "reference",
+        framework: "custom",
+        provenance: "seeded",
+        accepted: false,
+        descendantCount: 1,
+        children: [
+          {
+            id: "f3",
+            name: "KYC Checks",
+            level: 3,
+            origin: "reference",
+            framework: "custom",
+            provenance: "seeded",
+            accepted: false,
+            descendantCount: 1,
+            children: [
+              {
+                id: "a1",
+                name: "Document Verification",
+                level: 4,
+                origin: "classified",
+                confidence: 0.8,
+                counts: null,
+                descendantCount: 0,
+              },
+            ],
+          },
+        ],
+      },
+      {
+        id: "c3",
+        name: "Distribution Management",
+        level: 2,
+        origin: "reference",
+        framework: "BIZBOK",
+        descendantCount: 0,
+        children: [],
+      },
+    ],
+  },
+];
+
+describe("CapabilityGrid — seeded-vs-accepted states", () => {
+  const renderGrid = () => render(<CapabilityGrid domains={seededDomains} />);
+  const grid = () => screen.getByRole("list", { name: "Business-architecture capability grid" });
+
+  it("marks a seeded-unaccepted function as a proposal, in words not colour alone", () => {
+    renderGrid();
+    const cell = within(grid()).getByText("Performance Reporting").closest("li");
+    expect(cell).toHaveTextContent(/proposed/i);
+  });
+
+  it("marks seeded-unaccepted domains and capabilities too", () => {
+    renderGrid();
+    const banner = within(grid()).getByText("Client & Distribution").closest("div");
+    expect(banner).toHaveTextContent(/proposed/i);
+    const column = within(grid()).getByText("Client Reporting").closest("div");
+    expect(column).toHaveTextContent(/proposed/i);
+  });
+
+  it("clears the proposal flag once a node is accepted", () => {
+    renderGrid();
+    const cell = within(grid()).getByText("Fee Billing").closest("li");
+    expect(cell).not.toHaveTextContent(/proposed/i);
+  });
+
+  it("leaves hand-authored spine nodes unmarked", () => {
+    renderGrid();
+    const column = within(grid()).getByText("Distribution Management").closest("div");
+    expect(column).not.toHaveTextContent(/proposed/i);
+  });
+
+  it("surfaces a seeded node that already attracted evidence as a strong accept cue", () => {
+    renderGrid();
+    // KYC Checks is seeded-unaccepted but has an anchored L4 activity beneath it.
+    const cell = within(grid()).getByText("KYC Checks").closest("li");
+    expect(cell).toHaveTextContent(/evidenced/i);
+    // A merely-proposed sibling with no evidence carries no such cue.
+    expect(within(grid()).getByText("Performance Reporting").closest("li")).not.toHaveTextContent(
+      /evidenced/i,
+    );
+    // Seeded children are proposals, not evidence: a seeded L2 over seeded L3s is not "evidenced".
+    expect(within(grid()).getByText("Client Reporting").closest("div")).not.toHaveTextContent(
+      /evidenced/i,
+    );
+  });
+
+  it("passes an axe accessibility baseline with seeded states", async () => {
+    const { container } = renderGrid();
+    expect(await axe(container, AXE_OPTIONS)).toHaveNoViolations();
+  });
+});

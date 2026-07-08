@@ -1,5 +1,6 @@
 import { createServer } from "node:http";
 import { createYoga } from "graphql-yoga";
+import { resolveSeeder } from "./claude-seeder";
 import { createGraphQLContext } from "./context";
 import { schema } from "./schema";
 import { resolveSeedJsonlPaths, SEED_JSONL_PATHS, seedInMemoryGraph } from "./seed";
@@ -14,7 +15,8 @@ import { resolveSeedJsonlPaths, SEED_JSONL_PATHS, seedInMemoryGraph } from "./se
  * schema/resolver change.
  */
 export async function buildYoga(jsonlPaths: readonly string[] = resolveSeedJsonlPaths()) {
-  const backend = await seedInMemoryGraph({ jsonlPaths });
+  // Live Claude behind seedCapabilityModel when ANTHROPIC_API_KEY is set; the fake otherwise.
+  const backend = await seedInMemoryGraph({ jsonlPaths, seeder: resolveSeeder() });
   return createYoga({
     schema,
     // Dev-fake identity per request (UI-D8) until Feature 03 derives it from auth.

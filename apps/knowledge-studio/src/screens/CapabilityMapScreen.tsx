@@ -3,7 +3,12 @@ import {
   BusinessArchitecture,
   type BusinessArchitectureMode,
 } from "../business-architecture/BusinessArchitecture";
+import { MoveToDialog } from "../business-architecture/MoveToDialog";
+import { collectProposed, collectReferenceAtLevel } from "../business-architecture/proposals";
+import { SeedModelDialog } from "../business-architecture/SeedModelDialog";
+import type { BusinessArchitectureNode } from "../business-architecture/useBusinessArchitecture";
 import { useBusinessArchitecture } from "../business-architecture/useBusinessArchitecture";
+import { useRefineActions } from "../business-architecture/useRefineActions";
 import { CapabilityMap } from "../capability-map/CapabilityMap";
 import { useCapabilityMap } from "../capability-map/useCapabilityMap";
 
@@ -85,7 +90,13 @@ export function CapabilityMapScreen() {
           onFocus={setFocus}
         />
       ) : (
-        <EaLens view={ea.view} loading={ea.loading} error={ea.error} empty={ea.empty} />
+        <EaLens
+          view={ea.view}
+          loading={ea.loading}
+          error={ea.error}
+          empty={ea.empty}
+          refresh={ea.refresh}
+        />
       )}
     </section>
   );
@@ -148,33 +159,87 @@ interface EaLensProps {
   loading: boolean;
   error: string | null;
   empty: boolean;
+  refresh: () => void;
 }
 
-function EaLens({ view, loading, error, empty }: EaLensProps) {
+function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
   const [mode, setMode] = useState<BusinessArchitectureMode>("outline");
+  const [seedOpen, setSeedOpen] = useState(false);
+  const [refining, setRefining] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<BusinessArchitectureNode | null>(null);
+  const refineActions = useRefineActions();
+  const proposals = view ? collectProposed(view.domains) : [];
+  const moveCandidates =
+    view && moveTarget ? collectReferenceAtLevel(view.domains, moveTarget.level - 1) : [];
+
+  const seedButton = (
+    <button
+      type="button"
+      onClick={() => setSeedOpen(true)}
+      className="rounded-md border border-dashed border-border px-2 py-1 text-muted-foreground"
+    >
+      Seed a model…
+    </button>
+  );
+
   return (
     <>
       {view && !empty && (
-        <div role="group" aria-label="Diagram style" className="flex w-fit gap-1 text-sm">
-          {(
-            [
-              ["outline", "Outline"],
-              ["block", "Block diagram"],
-              ["grid", "Capability grid"],
-            ] as const
-          ).map(([value, label]) => (
+        <div className="flex w-fit flex-wrap items-center gap-3 text-sm">
+          <div role="group" aria-label="Diagram style" className="flex w-fit gap-1">
+            {(
+              [
+                ["outline", "Outline"],
+                ["block", "Block diagram"],
+                ["grid", "Capability grid"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setMode(value)}
+                className={`rounded-md border border-border px-2 py-1 ${
+                  mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            aria-pressed={refining}
+            onClick={() => {
+              // Refine edits live on the grid tiles, so entering Refine lands you there.
+              if (!refining) setMode("grid");
+              setRefining(!refining);
+            }}
+            className={`rounded-md border px-2 py-1 ${
+              refining
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-border text-muted-foreground"
+            }`}
+          >
+            ✎ Refine
+          </button>
+          {refining && proposals.length > 0 && (
             <button
-              key={value}
               type="button"
-              aria-pressed={mode === value}
-              onClick={() => setMode(value)}
-              className={`rounded-md border border-border px-2 py-1 ${
-                mode === value ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-              }`}
+              disabled={refineActions.accepting}
+              // The trailing refresh closes the bulk-mutation/invalidation race (see useBusinessArchitecture).
+              onClick={() => void refineActions.acceptAll(proposals).then(refresh)}
+              className="rounded-md border border-border px-2 py-1 text-muted-foreground disabled:opacity-50"
             >
-              {label}
+              Accept all ({proposals.length})
             </button>
-          ))}
+          )}
+          {seedButton}
+          {refineActions.error && (
+            <p role="alert" className="text-sm text-destructive">
+              Couldn&rsquo;t apply the refinement: {refineActions.error}
+            </p>
+          )}
         </div>
       )}
 
@@ -189,12 +254,44 @@ function EaLens({ view, loading, error, empty }: EaLensProps) {
         </p>
       )}
       {empty && (
-        <p className="text-sm text-muted-foreground">
-          No capabilities classified yet — run <code>dkm classify-architecture</code> to normalise
-          the extracted capabilities into the reference spine, then this model fills in.
-        </p>
+        <div className="flex flex-col items-start gap-2">
+          <p className="text-sm text-muted-foreground">
+            No capability model yet — seed a starter model from a business description, or run{" "}
+            <code>dkm classify-architecture</code> to normalise extracted capabilities into a
+            curated reference spine.
+          </p>
+          {seedButton}
+        </div>
       )}
-      {view && !empty && <BusinessArchitecture view={view} mode={mode} />}
+      {view && !empty && (
+        <BusinessArchitecture
+          view={view}
+          mode={mode}
+          refine={
+            refining
+              ? {
+                  onAccept: refineActions.accept,
+                  onRename: refineActions.rename,
+                  onAddChild: refineActions.addChild,
+                  onRemove: refineActions.remove,
+                  onMove: setMoveTarget,
+                  onReparent: refineActions.reparent,
+                }
+              : undefined
+          }
+        />
+      )}
+
+      <SeedModelDialog open={seedOpen} onOpenChange={setSeedOpen} />
+      <MoveToDialog
+        node={moveTarget}
+        candidates={moveCandidates}
+        onPick={(parent) => {
+          if (moveTarget) refineActions.reparent(moveTarget, parent);
+          setMoveTarget(null);
+        }}
+        onClose={() => setMoveTarget(null)}
+      />
     </>
   );
 }

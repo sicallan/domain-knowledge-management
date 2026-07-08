@@ -1,5 +1,15 @@
+import {
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useDraggable,
+  useDroppable,
+  useSensor,
+  useSensors,
+} from "@dnd-kit/core";
 import { useState } from "react";
 import type { CapabilityCounts } from "../capability-map/useCapabilityMap";
+import { canDropOn, dropToReparent } from "./dnd";
 import { isProposed } from "./proposals";
 import type { BusinessArchitectureNode } from "./useBusinessArchitecture";
 
@@ -48,7 +58,45 @@ export interface RefineActions {
   onRemove: (node: BusinessArchitectureNode) => void;
   /** Open the level-aware "Move to…" parent picker for this node (screen-hosted dialog). */
   onMove: (node: BusinessArchitectureNode) => void;
+  /** Re-parent directly — a finished drag lands here (same mutation as the picker, spec §5). */
+  onReparent: (node: BusinessArchitectureNode, parent: BusinessArchitectureNode) => void;
 }
+
+/**
+ * The dnd-kit drag handle (⠿) a movable curated tile offers in Refine mode (ADR-0011).
+ * dnd-kit's listeners/attributes make it keyboard-liftable (Space/Enter, arrows, drop).
+ */
+function DragHandle({
+  node,
+  listeners,
+  attributes,
+  strong,
+}: {
+  node: BusinessArchitectureNode;
+  listeners: Record<string, unknown> | undefined;
+  attributes: Record<string, unknown>;
+  strong?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={`Drag ${node.name}`}
+      title={`Drag ${node.name}`}
+      {...listeners}
+      {...attributes}
+      className={`w-fit cursor-grab rounded-md border px-1.5 text-xs font-semibold ${
+        strong
+          ? "border-white/70 text-white hover:bg-white/10"
+          : "border-border text-muted-foreground hover:bg-muted"
+      }`}
+    >
+      ⠿
+    </button>
+  );
+}
+
+/** Highlight a droppable tile while a level-legal drag hovers over it. */
+const DROP_TARGET_RING = { outline: "3px solid currentColor", outlineOffset: "2px" } as const;
 
 /** A small labelled tile action; `strong` restyles it for the coloured banner/header tiles. */
 function TileButton({
@@ -244,14 +292,17 @@ function FunctionCell({
   const [renaming, setRenaming] = useState(false);
   // Curation applies to the spine only — classified cells are evidence, not editable nodes.
   const editable = refine && node.origin === "reference" ? refine : undefined;
+  const drag = useDraggable({ id: node.id, data: { node }, disabled: !editable || node.level <= 1 });
   return (
     <div
+      ref={drag.setNodeRef}
       className="flex flex-col gap-1 rounded-md border p-2 text-xs"
       style={{
         backgroundColor: `color-mix(in srgb, ${hue} 12%, hsl(var(--background)))`,
         borderColor: `color-mix(in srgb, ${hue} 30%, transparent)`,
         ...(classified ? { borderLeftWidth: "3px", borderLeftColor: hue } : {}),
         ...(isProposed(node) ? PROPOSED_RING : {}),
+        ...(drag.isDragging ? { opacity: 0.5 } : {}),
       }}
     >
       <div className="flex flex-wrap items-baseline gap-x-1.5">
@@ -276,6 +327,9 @@ function FunctionCell({
       {editable && (
         <div className="flex flex-wrap gap-1">
           <EditButtons node={node} refine={editable} onRename={() => setRenaming(true)} />
+          {node.level > 1 && (
+            <DragHandle node={node} listeners={drag.listeners} attributes={drag.attributes} />
+          )}
         </div>
       )}
       {badges.length > 0 && (
@@ -315,11 +369,33 @@ function CapabilityColumn({
   const functions = capability.children ?? [];
   const [editing, setEditing] = useState<"idle" | "rename" | "add">("idle");
   const editable = refine && capability.origin === "reference" ? refine : undefined;
+  const drag = useDraggable({
+    id: capability.id,
+    data: { node: capability },
+    disabled: !editable,
+  });
+  // The column header doubles as the drop target for L3 function cells.
+  const drop = useDroppable({
+    id: `drop-${capability.id}`,
+    data: { node: capability },
+    disabled: !editable,
+  });
+  const dragged = drop.active?.data.current?.node as BusinessArchitectureNode | undefined;
+  const dropReady = drop.isOver && dragged && canDropOn(dragged, capability);
   return (
     <div className="flex h-full flex-col gap-1.5">
       <div
+        ref={(element) => {
+          drag.setNodeRef(element);
+          drop.setNodeRef(element);
+        }}
         className="flex flex-col gap-0.5 rounded-md px-2.5 py-2 text-white"
-        style={{ backgroundColor: hue, ...(isProposed(capability) ? PROPOSED_RING : {}) }}
+        style={{
+          backgroundColor: hue,
+          ...(isProposed(capability) ? PROPOSED_RING : {}),
+          ...(drag.isDragging ? { opacity: 0.5 } : {}),
+          ...(dropReady ? DROP_TARGET_RING : {}),
+        }}
       >
         {editable && editing === "rename" ? (
           <NameInput
@@ -345,6 +421,12 @@ function CapabilityColumn({
               refine={editable}
               strong
               onRename={() => setEditing("rename")}
+            />
+            <DragHandle
+              node={capability}
+              listeners={drag.listeners}
+              attributes={drag.attributes}
+              strong
             />
           </div>
         )}
@@ -383,11 +465,20 @@ function PosterSection({
   const columns = domain.children ?? [];
   const [editing, setEditing] = useState<"idle" | "rename" | "add">("idle");
   const editable = refine && domain.origin === "reference" ? refine : undefined;
+  // The domain banner is the drop target for L2 capability columns.
+  const drop = useDroppable({ id: `drop-${domain.id}`, data: { node: domain }, disabled: !editable });
+  const dragged = drop.active?.data.current?.node as BusinessArchitectureNode | undefined;
+  const dropReady = drop.isOver && dragged && canDropOn(dragged, domain);
   return (
     <div className="flex flex-col gap-2">
       <div
+        ref={drop.setNodeRef}
         className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md px-4 py-3 text-white"
-        style={{ backgroundColor: DOMAIN_BANNER, ...(isProposed(domain) ? PROPOSED_RING : {}) }}
+        style={{
+          backgroundColor: DOMAIN_BANNER,
+          ...(isProposed(domain) ? PROPOSED_RING : {}),
+          ...(dropReady ? DROP_TARGET_RING : {}),
+        }}
       >
         {editable && editing === "rename" ? (
           <NameInput
@@ -455,13 +546,25 @@ export interface CapabilityGridProps {
  * the grid is screen-reader legible and level is always stated in words — not encoded in colour alone.
  */
 export function CapabilityGrid({ domains, refine }: CapabilityGridProps) {
+  const sensors = useSensors(useSensor(PointerSensor), useSensor(KeyboardSensor));
   return (
-    <ul aria-label="Business-architecture capability grid" className="flex flex-col gap-6">
-      {domains.map((domain) => (
-        <li key={domain.id}>
-          <PosterSection domain={domain} refine={refine} />
-        </li>
-      ))}
-    </ul>
+    // The DndContext always wraps the grid (tile hooks need it); dragging is only enabled on
+    // curated tiles in Refine mode. A finished, level-legal drop fires the same REPARENT the
+    // Move-to… picker does (spec §5); anything else is a no-op.
+    <DndContext
+      sensors={sensors}
+      onDragEnd={(event) => {
+        const pair = dropToReparent(event.active, event.over);
+        if (pair && refine) refine.onReparent(pair.node, pair.parent);
+      }}
+    >
+      <ul aria-label="Business-architecture capability grid" className="flex flex-col gap-6">
+        {domains.map((domain) => (
+          <li key={domain.id}>
+            <PosterSection domain={domain} refine={refine} />
+          </li>
+        ))}
+      </ul>
+    </DndContext>
   );
 }

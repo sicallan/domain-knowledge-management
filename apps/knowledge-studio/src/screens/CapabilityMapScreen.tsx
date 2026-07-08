@@ -275,6 +275,7 @@ function EaLens({ view, loading, error, empty, refresh }: EaLensProps) {
                   onAddChild: refineActions.addChild,
                   onRemove: refineActions.remove,
                   onMove: setMoveTarget,
+                  onReparent: refineActions.reparent,
                 }
               : undefined
           }

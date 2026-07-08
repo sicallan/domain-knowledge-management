@@ -18,10 +18,11 @@
     "test": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@dkm/schema": "workspace:*",
+    "@anthropic-ai/sdk": "^0.110.0",
     "@dkm/knowledge-graph": "workspace:*",
     "@dkm/loaders": "workspace:*",
     "@dkm/query": "workspace:*",
+    "@dkm/schema": "workspace:*",
     "@dkm/view-projection": "workspace:*",
     "@pothos/core": "^4.3.0",
     "graphql": "^16.9.0",
@@ -29,7 +30,7 @@
   },
   "devDependencies": {
     "tsx": "^4.19.2",
-    "vitest": "^2.1.8",
-    "vite-tsconfig-paths": "^5.1.4"
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^2.1.8"
   }
 }

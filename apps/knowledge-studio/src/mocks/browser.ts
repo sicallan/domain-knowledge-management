@@ -95,10 +95,37 @@ const STANDALONE_FIXTURE: Record<string, unknown> = {
   // classified function / activity), plus the rejected / unclassified buckets.
   businessArchitecture: {
     domains: [
-      ref("ba-investment-management", "Investment Management", 1, 2, [
-        ref("ba-trading-execution", "Trading & Execution", 2, 1, [
+      ref("ba-investment-management", "Investment Management", 1, 12, [
+        ref("ba-trading-execution", "Trading & Execution", 2, 2, [
           classified("cap-authz-cap", "Authorisation", 3, 0.86, 0, [
             "Payment authorisation is an order/trade-execution function, not a top-level capability.",
+          ]),
+          classified("cap-order-mgmt", "Order Management", 3, 0.82, 0, [
+            "Order management sits within the trade-execution capability.",
+          ]),
+        ]),
+        ref("ba-portfolio-mgmt", "Portfolio Construction & Management", 2, 2, [
+          classified("cap-portfolio-construction", "Portfolio Construction", 3, 0.84, 1, [
+            "Portfolio construction is a core portfolio-management function.",
+          ]),
+          classified("cap-rebalancing", "Rebalancing & Transition", 3, 0.79, 0, [
+            "Rebalancing is a portfolio-management function, not a standalone capability.",
+          ]),
+        ]),
+        ref("ba-research-selection", "Research & Security Selection", 2, 2, [
+          classified("cap-equity-research", "Equity Research", 3, 0.9, 0, [
+            "Equity research is a security-selection function.",
+          ]),
+          classified("cap-esg-research", "ESG Research & Ratings", 3, 0.87, 2, [
+            "ESG research & ratings feed security selection.",
+          ]),
+        ]),
+        ref("ba-stewardship-esg", "Stewardship & ESG Integration", 2, 2, [
+          classified("cap-proxy-voting", "Proxy Voting", 3, 0.91, 1, [
+            "Proxy voting is a stewardship function under active ownership.",
+          ]),
+          classified("cap-esg-integration", "ESG Integration", 3, 0.85, 0, [
+            "ESG integration is embedded across the investment process.",
           ]),
         ]),
       ]),

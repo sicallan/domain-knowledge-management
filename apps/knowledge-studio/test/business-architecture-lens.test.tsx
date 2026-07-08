@@ -110,6 +110,35 @@ describe("CapabilityMapScreen — Business-Architecture lens", () => {
     expect(await axe(container, AXE_OPTIONS)).toHaveNoViolations();
   });
 
+  it("renders the EA lens as a colour-coded capability grid (poster style)", async () => {
+    renderScreen();
+    await switchToEA();
+    // Defaults to the outline; the grid is not yet mounted.
+    expect(
+      screen.queryByRole("list", { name: "Business-architecture capability grid" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: /capability grid/i }));
+    const gridEl = screen.getByRole("list", { name: "Business-architecture capability grid" });
+    // L1 domain banner → L2 capability column → L3 function cell carrying its confidence.
+    expect(within(gridEl).getByText("Investment Management")).toBeInTheDocument();
+    expect(within(gridEl).getByText("Trading & Execution")).toBeInTheDocument();
+    const authorisation = within(gridEl).getByText("Authorisation").closest("li");
+    expect(authorisation).toHaveTextContent(/function/i);
+    expect(authorisation).toHaveTextContent(/86%/);
+    // The L4 activity folds into a count rather than a fourth visual tier.
+    expect(within(gridEl).queryByText("Refunds")).not.toBeInTheDocument();
+    // The honesty buckets stay visible regardless of diagram style.
+    expect(screen.getByRole("group", { name: /rejected/i })).toBeInTheDocument();
+  });
+
+  it("passes an axe accessibility baseline on the EA capability grid", async () => {
+    const { container } = renderScreen();
+    await switchToEA();
+    await userEvent.click(screen.getByRole("button", { name: /capability grid/i }));
+    expect(await axe(container, AXE_OPTIONS)).toHaveNoViolations();
+  });
+
   it("toggles back to the raw hierarchy", async () => {
     renderScreen();
     await switchToEA();

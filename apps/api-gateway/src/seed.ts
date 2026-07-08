@@ -17,6 +17,9 @@ import {
   VendorCoverageProjector,
 } from "@dkm/view-projection";
 import type { ViewEngine } from "@dkm/view-projection";
+import { CapabilityRefinementService } from "./refinement";
+import { FakeCapabilitySeeder } from "./seeder";
+import type { CapabilitySeeder } from "./seeder";
 
 /**
  * The canonical Payments seed paths. Single source of truth (UI-D2): the dev server,
@@ -96,7 +99,7 @@ export function resolveSeedJsonlPaths(env: SeedEnv = process.env): readonly stri
   return SEED_JSONL_PATHS;
 }
 
-/** The injectable read-path backend the gateway resolvers delegate to (UI-D3). */
+/** The injectable backend the gateway resolvers delegate to (UI-D3). */
 export interface SeededBackend {
   /** The ephemeral in-memory store the seed was loaded into. */
   graph: GraphPort;
@@ -104,6 +107,8 @@ export interface SeededBackend {
   queryService: QueryService;
   /** The View Projection engine with the four Phase-1–3 projectors registered. */
   views: ViewEngine;
+  /** The spine write side (Feature 11): seed / refine / accept over {@link graph}. */
+  refinement: CapabilityRefinementService;
   /** The loader's report — `loaded`/`skipped`/`failed` counts for the seed. */
   loadResult: LoadResult;
 }
@@ -115,6 +120,8 @@ export interface SeedOptions {
   graph?: GraphPort;
   /** The run id recorded by the loader (idempotency key). Defaults to `api-gateway-seed`. */
   runId?: string;
+  /** The capability seeder behind `seedCapabilityModel` (defaults to the deterministic fake). */
+  seeder?: CapabilitySeeder;
 }
 
 /**
@@ -148,6 +155,7 @@ export async function seedInMemoryGraph(options: SeedOptions = {}): Promise<Seed
   views.registerProjector(new BehaviourFlowProjector(queryService));
   views.registerProjector(new VendorCoverageProjector(queryService));
   views.registerProjector(new GapAnalysisProjector(queryService));
+  const refinement = new CapabilityRefinementService(graph, options.seeder ?? new FakeCapabilitySeeder());
 
-  return { graph, queryService, views, loadResult };
+  return { graph, queryService, views, refinement, loadResult };
 }

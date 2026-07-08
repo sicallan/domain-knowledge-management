@@ -163,3 +163,68 @@ describe("BusinessArchitectureProjector — root scoping & metadata", () => {
     expect(projector.describe().refreshPolicy).toBe("on-demand");
   });
 });
+
+// Feature 11 (#91, ADR-0010) — the seeded/refined spine. The curated tier now reaches L3
+// functions; seeded-but-unaccepted nodes are full spine members (acceptance is a curation
+// axis, not a pipeline gate — evidence anchors to them regardless); a refine-mode REMOVE
+// soft-retires a node, and retired entries must vanish from the projection.
+describe("BusinessArchitectureProjector — seeded L3 spine (Feature 11, ADR-0010)", () => {
+  async function seedWithCuratedL3(): Promise<InMemoryGraphAdapter> {
+    const g = await seedBusinessArchitectureGraph();
+    // A seeded, not-yet-accepted curated L3 function beneath the L2 capability…
+    await g.upsertNode(makeNode("ReferenceCapability", "ref-order-mgmt", {
+      name: "Order Management", level: 3, parent: "Portfolio Management",
+      framework: "custom", provenance: "seeded",
+    }));
+    // …an accepted seeded sibling…
+    await g.upsertNode(makeNode("ReferenceCapability", "ref-rebalancing", {
+      name: "Rebalancing", level: 3, parent: "Portfolio Management",
+      framework: "custom", provenance: "seeded", accepted: true, acceptedAt: "2026-07-08T12:00:00Z",
+    }));
+    // …and a raw capability anchored onto the *seeded-unaccepted* L3 as an L4 activity.
+    await g.upsertNode(makeNode("BusinessCapability", "bc-block-orders", { name: "Block Order Allocation", level: 4 }));
+    await g.upsertNode(makeNode("CapabilityClassification", "cls-block-orders", {
+      subject: "bc-block-orders", disposition: "placed", assignedParent: "Order Management",
+      assignedLevel: 4, rationale: "An activity within order management.", confidence: 0.88,
+    }));
+    return g;
+  }
+
+  it("renders curated L3 functions as reference nodes beneath their L2 capability", async () => {
+    const byName = flatten(await projectorOver(await seedWithCuratedL3()).project({}, ctx()));
+    const orderMgmt = byName.get("Order Management");
+    expect(orderMgmt?.origin).toBe("reference");
+    expect(orderMgmt?.level).toBe(3);
+    expect(byName.get("Portfolio Management")?.children.map((c) => c.name)).toContain("Order Management");
+  });
+
+  it("surfaces provenance and accepted on reference nodes (the UI's seeded-vs-accepted styling)", async () => {
+    const byName = flatten(await projectorOver(await seedWithCuratedL3()).project({}, ctx()));
+    expect(byName.get("Order Management")?.provenance).toBe("seeded");
+    expect(byName.get("Order Management")?.accepted).toBeUndefined();
+    expect(byName.get("Rebalancing")?.provenance).toBe("seeded");
+    expect(byName.get("Rebalancing")?.accepted).toBe(true);
+    // A pre-Feature-11 hand-authored node carries neither flag.
+    expect(byName.get("Portfolio Management")?.provenance).toBeUndefined();
+    expect(byName.get("Portfolio Management")?.accepted).toBeUndefined();
+  });
+
+  it("anchors evidence to a seeded-unaccepted L3 function (acceptance is not a pipeline gate)", async () => {
+    const byName = flatten(await projectorOver(await seedWithCuratedL3()).project({}, ctx()));
+    const activity = byName.get("Block Order Allocation");
+    expect(activity?.origin).toBe("classified");
+    expect(activity?.level).toBe(4);
+    expect(byName.get("Order Management")?.children.map((c) => c.name)).toEqual(["Block Order Allocation"]);
+  });
+
+  it("excludes retired nodes from the projection (refine-mode REMOVE is a soft retire)", async () => {
+    const g = await seedWithCuratedL3();
+    await g.deleteNode("ref-stewardship"); // retire the Stewardship L2
+    const view = await projectorOver(g).project({}, ctx());
+    const byName = flatten(view);
+    expect(byName.has("Stewardship")).toBe(false);
+    // Its placed subject no longer has a home in the tree → honest unclassified, not dropped.
+    expect(byName.has("Proxy Voting")).toBe(false);
+    expect(view.unclassified.names).toContain("Proxy Voting");
+  });
+});

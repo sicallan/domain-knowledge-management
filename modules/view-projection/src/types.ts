@@ -416,6 +416,14 @@ export interface BusinessArchitectureNode {
   origin: BusinessArchitectureOrigin;
   /** Reference (spine) nodes only: the framework the curated node derives from. */
   framework?: string;
+  /**
+   * Reference (spine) nodes only (Feature 11, ADR-0010): how the node entered the spine —
+   * `"seeded"` (LLM proposal) or `"authored"`. Absent on pre-Feature-11 hand-authored nodes
+   * (read as authored) and on classified nodes.
+   */
+  provenance?: string;
+  /** Reference (spine) nodes only: the user's acceptance of a seeded proposal (curation axis). */
+  accepted?: boolean;
   /** Classified nodes only: the classifier's confidence and justification. */
   confidence?: number | null;
   rationale?: string;
